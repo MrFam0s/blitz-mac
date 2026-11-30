@@ -122,6 +122,7 @@ struct BlitzMCPHelper {
         case "store_preview_upload": responseTimeout = 6_120
         case "store_availability_set": responseTimeout = 7_200 // Apple updates each existing storefront separately.
         case "store_china_declaration_set": responseTimeout = 600
+        case "store_customer_review_reply": responseTimeout = 600 // Allow for the approval dialog and ownership checks.
         default: responseTimeout = method == "initialize" ? 30 : 300
         }
         return RequestMetadata(

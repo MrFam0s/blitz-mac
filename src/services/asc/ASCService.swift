@@ -144,7 +144,7 @@ final class AppStoreConnectService {
         return result
     }
 
-    private func getAllPages<T: Decodable & Identifiable>(_ path: String, queryItems: [URLQueryItem] = [], as: T.Type) async throws -> [T] {
+    func getAllPages<T: Decodable & Identifiable>(_ path: String, queryItems: [URLQueryItem] = [], as: T.Type) async throws -> [T] {
         let endpoint = URLComponents(string: try resolvedPath(path))!.path
         var next: String? = path
         var visited: Set<String> = []
@@ -201,7 +201,7 @@ final class AppStoreConnectService {
         return response.body
     }
 
-    private func post(path: String, body: [String: Any]) async throws -> Data {
+    func post(path: String, body: [String: Any]) async throws -> Data {
         let response = try await performRequest(
             method: "POST",
             path: path,
@@ -410,16 +410,6 @@ final class AppStoreConnectService {
             "appScreenshotSets/\(setId)/appScreenshots",
             as: ASCListResponse<ASCScreenshot>.self
         )
-        return resp.data
-    }
-
-    // MARK: - Customer Reviews
-
-    func fetchCustomerReviews(appId: String) async throws -> [ASCCustomerReview] {
-        let resp = try await get("apps/\(appId)/customerReviews", queryItems: [
-            URLQueryItem(name: "sort", value: "-createdDate"),
-            URLQueryItem(name: "limit", value: "50")
-        ], as: ASCListResponse<ASCCustomerReview>.self)
         return resp.data
     }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.90 (build 111)
+
+- Reply to customer reviews and edit existing replies in **Insights → Reviews** or from a project chat using the Blitz Neo MCP. The reviews list and its App Store Connect link follow the selected iOS or macOS platform.
+
 ## 1.0.90 (build 110)
 
 - App chats can use Blitz Neo to read and file mainland China declarations, upload localized preview videos and set their posters, and check or change storefront availability.

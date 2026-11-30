@@ -19,6 +19,7 @@ verification results and known limitations.
 ## Features
 
 - App overview, version drafts, listing text, screenshots, pricing and review data.
+- Read customer reviews for the selected platform under **Insights → Reviews**. Reply to a review or edit its existing public response in Blitz Neo. The macOS MCP exposes the same actions through `store_customer_reviews_list` and `store_customer_review_reply`.
 - TestFlight builds, groups, beta information and feedback.
 - Cached views and layouts that adapt beside the integrated terminal.
 - German and English interface, following macOS or a selection in Settings.

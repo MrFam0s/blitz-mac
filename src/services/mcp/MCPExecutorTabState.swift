@@ -617,15 +617,7 @@ extension MCPExecutor {
 
     @MainActor
     func tabStateReviews(_ asc: ASCManager) -> [String: Any] {
-        let reviews = asc.customerReviews.prefix(20).map { review -> [String: Any] in
-            [
-                "id": review.id,
-                "title": review.attributes.title ?? "",
-                "body": review.attributes.body ?? "",
-                "rating": review.attributes.rating,
-                "reviewerNickname": review.attributes.reviewerNickname ?? ""
-            ]
-        }
+        let reviews = asc.customerReviews.prefix(20).map(Self.customerReviewPayload)
         return ["reviews": reviews, "totalReviews": asc.customerReviews.count]
     }
 

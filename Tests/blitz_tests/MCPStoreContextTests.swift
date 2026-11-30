@@ -38,13 +38,14 @@ struct MCPStoreContextTests {
 
     @Test func newWritesHaveScopedApprovalCategories() {
         let names = MCPRegistry.storeTools.compactMap { $0["name"] as? String }
-        #expect(Set(names).count == 7)
+        #expect(Set(names).count == 9)
         for name in names {
             #expect(MCPRegistry.allToolNames().filter { $0 == name }.count == 1)
             let category = MCPRegistry.category(for: name)
             if name.hasSuffix("_get") || name.hasSuffix("_list") { #expect(category == .query) }
             else if name.hasPrefix("store_preview") { #expect(category == .ascPreviewMutation) }
             else if name.hasPrefix("store_china") { #expect(category == .ascComplianceMutation) }
+            else if name == "store_customer_review_reply" { #expect(category == .ascCustomerReviewMutation) }
             else { #expect(category == .ascAvailabilityMutation) }
             if category != .query {
                 let request = ApprovalRequest(id: "test", toolName: name, description: "", parameters: [:], category: category)
@@ -52,6 +53,70 @@ struct MCPStoreContextTests {
                 #expect(!request.requiresApproval(permissionToggles: [category.rawValue: true]))
             }
         }
+    }
+
+    @Test func customerReviewsRequireAnExplicitAppTargetAcrossStoreVersions() throws {
+        let list = "store_customer_reviews_list"
+        let args: [String: Any] = ["target": target, "accountKey": "a"]
+        try MCPStoreArguments.validate(list, args)
+        for limit in [1, 50, 200] {
+            try MCPStoreArguments.validate(list, args.merging(["limit": limit]) { _, new in new })
+        }
+        for invalid: [String: Any] in [
+            ["accountKey": "a", "operationId": UUID().uuidString],
+            ["target": target],
+            ["target": target.merging(["versionId": "draft"]) { _, new in new }, "accountKey": "a"],
+            ["target": target.filter { $0.key != "platform" }, "accountKey": "a"],
+            ["target": target.merging(["platform": "Other"]) { _, new in new }, "accountKey": "a"],
+            args.merging(["operationId": UUID().uuidString]) { _, new in new },
+            args.merging(["confirm": true]) { _, new in new }
+        ] {
+            #expect(throws: (any Error).self) { try MCPStoreArguments.validate(list, invalid) }
+        }
+        for invalid: Any in [0, 201, true, 3.5, "5", NSNull()] {
+            let bad = args.merging(["limit": invalid]) { _, new in new }
+            #expect(throws: (any Error).self) { try MCPStoreArguments.validate(list, bad) }
+        }
+    }
+
+    @Test func customerReplyRequiresExactReviewAndExplicitBooleanConfirmation() throws {
+        let reply = "store_customer_review_reply"
+        let args: [String: Any] = ["target": target, "accountKey": "a", "versionId": "historical-version",
+                                   "reviewId": "review-1", "responseBody": "  Danke!\nThank you.  ", "confirm": true]
+        try MCPStoreArguments.validate(reply, args)
+        try MCPStoreArguments.validate(reply, args.merging(["expectedResponseRevision": "current-revision"]) { _, new in new })
+        for required in ["target", "accountKey", "reviewId", "versionId", "responseBody", "confirm"] {
+            #expect(throws: (any Error).self) { try MCPStoreArguments.validate(reply, args.filter { $0.key != required }) }
+        }
+        for (key, invalid): (String, Any) in [
+            ("reviewId", "a/b"), ("versionId", "../v"), ("confirm", false), ("confirm", 1), ("confirm", "true"),
+            ("responseBody", "\n\t "), ("responseBody", "a\u{0}b"), ("responseBody", String(repeating: "a", count: 5971)),
+            ("expectedResponseRevision", ""), ("submissionId", "draft")
+        ] {
+            let bad = args.merging([key: invalid]) { _, new in new }
+            #expect(throws: (any Error).self) { try MCPStoreArguments.validate(reply, bad) }
+        }
+    }
+
+    @Test func customerReviewPayloadIncludesTheVersionAndCurrentReplyRevision() throws {
+        let decoder = JSONDecoder()
+        let rawReview = #"{"id":"review-1","attributes":{"rating":4,"body":"Good","territory":"DEU"}}"#
+        var review = try decoder.decode(ASCCustomerReview.self, from: Data(rawReview.utf8))
+        review.versionId = "historical-version"
+        let unanswered = MCPExecutor.customerReviewPayload(review)
+        #expect(unanswered["response"] is NSNull)
+        #expect(unanswered["id"] as? String == review.id)
+        #expect(unanswered["versionId"] as? String == "historical-version")
+        #expect(unanswered["territory"] as? String == "DEU")
+        let rawReply = #"{"type":"customerReviewResponses","id":"response-1","attributes":{"responseBody":"Danke!","state":"PENDING_PUBLISH"}}"#
+        let reply = try decoder.decode(ASCCustomerReviewResponse.self, from: Data(rawReply.utf8))
+        review.response = reply
+        let answered = MCPExecutor.customerReviewPayload(review)
+        #expect(JSONSerialization.isValidJSONObject(answered))
+        let response = try #require(answered["response"] as? [String: Any])
+        #expect(response["revision"] as? String == reply.revision)
+        #expect(response["responseBody"] as? String == "Danke!")
+        #expect(response["state"] as? String == "PENDING_PUBLISH")
     }
 
     @Test func stagedFilesAreConfinedAndStable() throws {

@@ -328,3 +328,12 @@
 "Der Simulator wurde beendet." = "The simulator has shut down.";
 "Das Simulatorfenster wurde geschlossen." = "The simulator window was closed.";
 "Die Altersfreigabe wurde ergänzt. Öffne den Projektchat, prüfe die neuen Antworten und bestätige denselben Entwurf mit ‚prepare-draft-refresh‘ erneut." = "The age rating has been updated. Open the project chat, review the new answers and renew the confirmation for this draft with ‘prepare-draft-refresh’.";
+
+// Customer review responses
+"Apple returned incomplete or conflicting review data. Refresh the reviews." = "Apple returned incomplete or conflicting review data. Refresh the reviews.";
+"This review could not be verified for the specified app, platform and version." = "This review could not be verified for the specified app, platform and version.";
+"The response changed. Refresh the review before editing it." = "The response changed. Refresh the review before editing it.";
+"Blitz is already submitting a response to this review." = "Blitz is already submitting a response to this review.";
+"Enter a response of 1 to 5,970 characters." = "Enter a response of 1 to 5,970 characters.";
+"The result of submitting the response is unknown. Refresh the review before trying again." = "The result of submitting the response is unknown. Refresh the review before trying again.";
+"Review limit must be between 1 and 200." = "Review limit must be between 1 and 200.";

@@ -17,7 +17,7 @@ extension ASCManager {
         let appInfoLocalizationsByLocale: [String: ASCAppInfoLocalization]
         let screenshotSetsByLocale: [String: [ASCScreenshotSet]]
         let screenshotsByLocale: [String: [String: [ASCScreenshot]]]
-        let customerReviews: [ASCCustomerReview]
+        var customerReviewList: ASCCustomerReviewList?
         let builds: [ASCBuild]
         let betaGroups: [ASCBetaGroup]
         let betaLocalizations: [ASCBetaLocalization]
@@ -77,7 +77,7 @@ extension ASCManager {
             appInfoLocalizationsByLocale = manager.appInfoLocalizationsByLocale
             screenshotSetsByLocale = manager.screenshotSetsByLocale
             screenshotsByLocale = manager.screenshotsByLocale
-            customerReviews = manager.customerReviews
+            customerReviewList = manager.customerReviewList
             builds = manager.builds
             betaGroups = manager.betaGroups
             betaLocalizations = manager.betaLocalizations
@@ -130,7 +130,7 @@ extension ASCManager {
             manager.appInfoLocalizationsByLocale = appInfoLocalizationsByLocale
             manager.screenshotSetsByLocale = screenshotSetsByLocale
             manager.screenshotsByLocale = screenshotsByLocale
-            manager.customerReviews = customerReviews
+            manager.customerReviewList = customerReviewList
             manager.builds = builds
             manager.betaGroups = betaGroups
             manager.betaLocalizations = betaLocalizations
@@ -384,6 +384,7 @@ extension ASCManager {
     }
 
     func resetProjectData(preserveCredentials: Bool) {
+        customerReviewTargetRevision = UUID()
         projectRevision = UUID()
         resetStoreAvailability()
         cancelIrisFeedbackLoads()
@@ -420,7 +421,7 @@ extension ASCManager {
         screenshotSetsByLocale = [:]
         screenshotsByLocale = [:]
         selectedScreenshotsLocale = nil
-        customerReviews = []
+        customerReviewList = nil
         builds = []
         resetTestFlightDetailState()
         betaGroups = []

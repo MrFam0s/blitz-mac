@@ -314,7 +314,7 @@ enum ASCReleaseStatus {
         }
     }
 
-    private static func parseDate(_ value: String?) -> Date? {
+    static func parseDate(_ value: String?) -> Date? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else {
             return nil

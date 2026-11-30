@@ -13,6 +13,11 @@ extension ASCManager {
         await restoreTabCacheIfNeeded(tab)
         guard !Task.isCancelled else { return }
 
+        if tab == .reviews, customerReviewList?.scope != customerReviewScope {
+            loadedTabs.remove(.reviews)
+            tabLoadedAt.removeValue(forKey: .reviews)
+        }
+
         if loadedTabs.contains(tab) {
             if shouldRefreshTabCache(tab) {
                 await refreshTabData(tab, forceAvailability: false)
@@ -77,6 +82,7 @@ extension ASCManager {
 
     /// Called after bundle ID setup completes and the app is confirmed in ASC.
     func resetTabState() {
+        customerReviewTargetRevision = UUID()
         projectRevision = UUID()
         resetStoreAvailability()
         resetTabCacheTasks()
@@ -307,7 +313,7 @@ extension ASCManager {
             break
 
         case .reviews:
-            customerReviews = try await service.fetchCustomerReviews(appId: appId)
+            try await loadCustomerReviews(using: service)
 
         case .builds, .groups, .betaInfo, .feedback:
             try await loadTestFlightTab(tab, using: service)
