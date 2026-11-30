@@ -37,6 +37,7 @@ struct SettingsView: View {
         (.ascComplianceMutation, L10n.tr("Erklärungen für Festlandchina abgeben")),
         (.ascPreviewMutation, L10n.tr("Vorschauvideos und Poster ändern")),
         (.ascAvailabilityMutation, L10n.tr("Vertriebsländer ändern")),
+        (.ascCustomerReviewMutation, L10n.tr("Rezensionen öffentlich beantworten")),
         (.ascSubmitMutation, L10n.tr("Zur App-Prüfung einreichen")),
         (.buildPipeline, L10n.tr("Builds ausführen")),
         (.projectMutation, L10n.tr("Projekte ändern")),

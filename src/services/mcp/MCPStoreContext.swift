@@ -1,22 +1,33 @@
+import CoreFoundation
 import Foundation
 
 extension MCPRegistry {
-    static let storeTools = chinaTools() + previewTools() + storefrontTools()
+    static let storeTools = chinaTools() + previewTools() + storefrontTools() + customerReviewTools()
     static func isStoreTool(_ name: String) -> Bool { storeTools.contains { $0["name"] as? String == name } }
 
-    static func storeTool(name: String, description: String, properties: [String: Any], required: [String]) -> [String: Any] {
+    static func storeTool(name: String, description: String, properties: [String: Any], required: [String],
+                          appTargetOnly: Bool = false) -> [String: Any] {
         let id = ["type": "string", "minLength": 1] as [String: Any]
+        var targetFields: [String: Any] = ["projectId": id, "releaseTargetId": id, "appId": id, "bundleId": id, "platform": id]
+        if appTargetOnly {
+            targetFields["platform"] = ["type": "string", "enum": ProjectPlatform.allCases.map(\.ascPlatformValue)]
+        } else {
+            targetFields["versionId"] = id
+        }
         let target: [String: Any] = [
             "type": "object", "additionalProperties": false,
-            "properties": ["projectId": id, "releaseTargetId": id, "appId": id, "bundleId": id, "platform": id, "versionId": id],
+            "properties": targetFields,
             "required": ["projectId", "appId", "bundleId", "platform"] + (name.hasPrefix("store_preview") ? ["versionId"] : [])
         ]
         var fields = properties
         fields["target"] = target
-        fields["operationId"] = id
         fields["accountKey"] = id
-        return ["name": name, "description": description + " Pass accountKey and exactly one of operationId (existing release) or target (registered project target).",
-                "inputSchema": ["type": "object", "properties": fields, "required": ["accountKey"] + required, "additionalProperties": false] as [String: Any]]
+        if !appTargetOnly { fields["operationId"] = id }
+        let scope = appTargetOnly ? " Pass accountKey and the registered project target from get_release_targets."
+            : " Pass accountKey and exactly one of operationId (existing release) or target (registered project target)."
+        let requiredFields = ["accountKey"] + required + (appTargetOnly ? ["target"] : [])
+        return ["name": name, "description": description + scope,
+                "inputSchema": ["type": "object", "properties": fields, "required": requiredFields, "additionalProperties": false] as [String: Any]]
     }
 }
 
@@ -32,6 +43,9 @@ enum MCPStoreArguments {
                 if let value = target[key] as? String, !ReleaseWorkflowTarget.validID(value) { throw ReleaseWorkflowError.invalidTarget }
             }
         }
+        for key in ["reviewId", "versionId"] {
+            if let id = args[key] as? String, !ReleaseWorkflowTarget.validID(id) { throw ReleaseWorkflowError.invalidTarget }
+        }
         if args["confirm"] != nil, try !ReleaseWorkflowArguments.optionalBoolean("confirm", arguments: args) {
             throw ReleaseWorkflowError.confirmationRequired
         }
@@ -46,10 +60,18 @@ enum MCPStoreArguments {
             guard let field = properties[key] as? [String: Any] else { throw invalid }
             switch field["type"] as? String {
             case "string":
-                guard let string = value as? String, !string.isEmpty,
-                      !string.utf8.contains(0), string == string.trimmingCharacters(in: .whitespacesAndNewlines),
+                guard let string = value as? String else { throw invalid }
+                if key == "responseBody" {
+                    guard ASCCustomerReviewResponse.isValidBody(string) else { throw invalid }
+                    continue
+                }
+                guard !string.isEmpty, !string.utf8.contains(0), string == string.trimmingCharacters(in: .whitespacesAndNewlines),
                       (field["enum"] as? [String])?.contains(string) != false else { throw invalid }
             case "boolean": _ = try ReleaseWorkflowArguments.optionalBoolean(key, arguments: args)
+            case "integer":
+                guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let integer = value as? Int,
+                      integer >= (field["minimum"] as? Int ?? Int.min),
+                      integer <= (field["maximum"] as? Int ?? Int.max) else { throw invalid }
             case "array": guard value is [String] else { throw invalid }
             case "object":
                 guard let object = value as? [String: Any] else { throw invalid }
@@ -82,13 +104,15 @@ extension MCPExecutor {
             }
             return (creds, appState.ascManager.credentialActivationRevision)
         }
-        let journal = ReleaseWorkflowService(directory: BlitzPaths.root.appendingPathComponent("release-operations"),
-                                            api: ReleaseWorkflowASCAdapter(credentials: credentials))
+        func journal() -> ReleaseWorkflowService {
+            ReleaseWorkflowService(directory: BlitzPaths.root.appendingPathComponent("release-operations"),
+                                   api: ReleaseWorkflowASCAdapter(credentials: credentials))
+        }
         let operation: ReleaseWorkflowRecord?
         let projectID: String, appID: String, bundleID: String, platform: String
         let versionID: String?, selectionID: String?
         if let id = arguments["operationId"] as? String {
-            let record = try await journal.loadRecord(operationID: id)
+            let record = try await journal().loadRecord(operationID: id)
             guard record.target.accountKey == accountKey else { throw ReleaseWorkflowError.accountChanged }
             operation = record
             projectID = record.target.projectID
@@ -129,12 +153,20 @@ extension MCPExecutor {
         }
         let context = MCPStoreContext(appID: appID, bundleID: bundleID, platform: platform, accountKey: accountKey,
                                       versionID: versionID, projectRoot: root, credentials: credentials, service: service, validate: validate)
-        let preview = name.hasPrefix("store_preview")
-        let writing = arguments["confirm"] != nil
-        let run = {
+        func verifyApp() async throws {
             try await validate()
             let apple = try await service.fetchApp(id: appID)
             guard apple.id == appID, apple.bundleId == bundleID else { throw ReleaseWorkflowError.identityChanged }
+        }
+        // Public customer replies have their own review-level write guard, independent of release operations.
+        if name.hasPrefix("store_customer_review") {
+            try await verifyApp()
+            return try await executeCustomerReviewTool(name: name, arguments: arguments, context: context, platform: registered.platform)
+        }
+        let preview = name.hasPrefix("store_preview")
+        let writing = arguments["confirm"] != nil
+        let run = {
+            try await verifyApp()
             if let versionID {
                 let versions = try await service.fetchAppStoreVersions(appId: appID)
                 guard let version = versions.first(where: { $0.id == versionID }), version.attributes.platform == platform else {
@@ -151,7 +183,7 @@ extension MCPExecutor {
             return try await self.executeStorefrontTool(name: name, arguments: arguments, context: context)
         }
         if writing {
-            return try await journal.withStoreEdit(account: accountKey, app: appID, platform: platform, appWide: !preview,
+            return try await journal().withStoreEdit(account: accountKey, app: appID, platform: platform, appWide: !preview,
                                                    operationID: operation?.operationID, edit: run)
         }
         return try await run()

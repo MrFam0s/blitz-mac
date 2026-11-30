@@ -31,7 +31,9 @@ final class ASCManager {
     var screenshotSetsByLocale: [String: [ASCScreenshotSet]] = [:]
     var screenshotsByLocale: [String: [String: [ASCScreenshot]]] = [:]
     var selectedScreenshotsLocale: String?
-    var customerReviews: [ASCCustomerReview] = []
+    var customerReviewTargetRevision = UUID()
+    var customerReviewList: ASCCustomerReviewList?
+    @ObservationIgnored var customerReviewLoad: ASCCustomerReviewLoad?
     var builds: [ASCBuild] = []
     var betaGroups: [ASCBetaGroup] = []
     var betaLocalizations: [ASCBetaLocalization] = []

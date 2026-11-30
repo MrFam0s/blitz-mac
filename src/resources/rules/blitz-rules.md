@@ -19,6 +19,7 @@ Additionally, the **`asc`** CLI (a bundled Go binary for App Store Connect) is a
 ### Use MCP tools when:
 - **Filling ASC forms** — `asc_fill_form` handles app information, monetization, age rating, review contact with validation and auto-navigation
 - **Reading app/tab state** — `get_tab_state` returns structured data (form values, submission readiness, builds, versions) without parsing CLI output
+- **Customer reviews** — Use `store_customer_reviews_list` for the project's app and platform. Use `store_customer_review_reply` to publish an authorized reply to the selected review. For edits, pass the existing response revision returned by the list. A request for draft replies only calls for showing the proposed text in chat.
 - **Build pipeline** — `app_store_setup_signing` → `app_store_build` → `app_store_upload` is the standard flow with progress tracking in Blitz Neo UI. Pass the exact returned IPA/PKG path as `ipaPath`; uploads never infer the latest export from other projects. Keep the captured app, account, platform, version and build fixed. An identity mismatch or unknown encryption declaration must be resolved before uploading.
 - **Creating IAPs/subscriptions** — `asc_create_iap` and `asc_create_subscription` handle the full creation flow (product + localization + pricing) in one call
 - **Setting prices** — `asc_set_app_price` for app pricing, including scheduled price changes

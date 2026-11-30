@@ -67,7 +67,7 @@ func TestBlitzAgeRatingMetadataRoundTrip(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, scope.fileName), []byte(test.replacement), 0600); err != nil {
 				t.Fatal(err)
 			}
-			values, err := readMetadataSettingFile(deps, dir, scope)
+			values, err := readMetadataSettingFile(deps, dir, scope, "--include", "--include "+scope.name+" requires")
 			if err != nil {
 				t.Fatal(err)
 			}

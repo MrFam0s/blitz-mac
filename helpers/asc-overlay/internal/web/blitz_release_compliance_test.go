@@ -1,9 +1,12 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func TestBlitzReleaseComplianceRequiresCompleteAppScopedResponse(t *testing.T) {
@@ -31,5 +34,33 @@ func TestBlitzReleaseComplianceRequiresCompleteAppScopedResponse(t *testing.T) {
 		if (err == nil) != tc.valid {
 			t.Fatalf("response %s: %v", tc.body, err)
 		}
+	}
+}
+
+// Blitz enters the upstream form writer with a previously verified requirement.
+// A dry run, read-only mode, or a changed app must never send any draft answers.
+func TestBlitzReleaseComplianceSelectedRequirementGuards(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected compliance request %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	client := testWebClient(server)
+	row := AppComplianceRequirement{
+		AppID: "app", RequirementID: "req", RequirementName: "SECURITY_ASSESSMENT",
+		FormName: "SECURITYASF395E", Status: "PENDING_COLLECT",
+	}
+	answer := AppComplianceDeclaration{Requirement: row.RequirementName, DryRun: true}
+	receipt, err := client.SetBlitzSelectedComplianceDeclaration(t.Context(), "provider", "app", row, answer)
+	if err != nil || receipt == nil || !receipt.DryRun || receipt.RequirementID != row.RequirementID {
+		t.Fatalf("dry run for selected requirement = %+v, %v", receipt, err)
+	}
+	if _, err := client.SetBlitzSelectedComplianceDeclaration(t.Context(), "provider", "other-app", row, answer); err == nil {
+		t.Fatal("accepted a selected requirement belonging to a different app")
+	}
+	t.Setenv(readonly.EnvVar, "1")
+	answer.DryRun = false
+	if _, err := client.SetBlitzSelectedComplianceDeclaration(t.Context(), "provider", "app", row, answer); !errors.Is(err, readonly.ErrRefused) {
+		t.Fatalf("read-only form update returned %v", err)
 	}
 }

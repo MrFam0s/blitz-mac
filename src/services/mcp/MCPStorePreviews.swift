@@ -19,17 +19,19 @@ struct MCPStorePreviews {
         "MAC_OS": ["DESKTOP"], "TV_OS": ["APPLE_TV"], "VISION_OS": ["APPLE_VISION_PRO"]
     ]
 
+    let appID: String
     let versionID: String
     let locale: String
     let device: String
     let run: Runner
 
-    init(versionID: String, platform: String, locale: String, deviceType: String, run: @escaping Runner) throws {
-        guard ReleaseWorkflowTarget.validID(versionID),
+    init(appID: String, versionID: String, platform: String, locale: String, deviceType: String, run: @escaping Runner) throws {
+        guard ReleaseWorkflowTarget.validID(appID), ReleaseWorkflowTarget.validID(versionID),
               locale.utf8.count <= 40, locale.range(of: #"\A[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*\z"#, options: .regularExpression) != nil,
               Self.devices[platform]?.contains(deviceType) == true else {
             throw MCPStorePreviewError("Select an exact version, locale, and preview device type for that platform (macOS uses DESKTOP).")
         }
+        self.appID = appID
         self.versionID = versionID
         self.locale = locale
         self.device = deviceType == "IPHONE_69" ? "IPHONE_67" : deviceType
@@ -123,8 +125,8 @@ struct MCPStorePreviews {
     }
 
     func inventory() async throws -> Inventory {
-        let localizations = try await read(["localizations", "list", "--type", "version", "--version", versionID,
-                                            "--locale", locale, "--paginate"], as: Localizations.self)
+        let localizations = try await read(["localizations", "list", "--type", "version", "--app", appID,
+                                            "--version", versionID, "--locale", locale, "--paginate"], as: Localizations.self)
         let matches = localizations.data.filter { $0.attributes.locale == locale }
         guard matches.count == 1, let row = matches.first, row.type == "appStoreVersionLocalizations",
               ReleaseWorkflowTarget.validID(row.id) else {

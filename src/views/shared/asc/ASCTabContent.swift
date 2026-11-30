@@ -64,6 +64,7 @@ struct ASCTabContent<Content: View>: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
 
+                if tab == .reviews { ASCReleaseTargetPicker(asc: asc, tab: tab) }
                 Button(L10n.tr("Erneut versuchen")) {
                     Task { await asc.refreshTabData(tab) }
                 }

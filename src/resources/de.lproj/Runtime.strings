@@ -328,3 +328,12 @@
 "AXe konnte die Faltposition für diesen Projektsimulator nicht bestätigen. Prüfe den aktuellen Winkel vor einem weiteren Versuch." = "AXe konnte die Faltposition für diesen Projektsimulator nicht bestätigen. Prüfe den aktuellen Winkel vor einem weiteren Versuch.";
 "Die Faltposition lässt sich in diesem Device-Hub-Fenster nicht einstellen. Öffne das Gerät in Xcode." = "Die Faltposition lässt sich in diesem Device-Hub-Fenster nicht einstellen. Öffne das Gerät in Xcode.";
 "Die Altersfreigabe wurde ergänzt. Öffne den Projektchat, prüfe die neuen Antworten und bestätige denselben Entwurf mit ‚prepare-draft-refresh‘ erneut." = "Die Altersfreigabe wurde ergänzt. Öffne den Projektchat, prüfe die neuen Antworten und bestätige denselben Entwurf mit ‚prepare-draft-refresh‘ erneut.";
+
+// Customer review responses
+"Apple returned incomplete or conflicting review data. Refresh the reviews." = "Apple hat unvollständige oder widersprüchliche Rezensionsdaten geliefert. Aktualisiere die Bewertungen.";
+"This review could not be verified for the specified app, platform and version." = "Die Rezension ließ sich der gewählten App, Plattform und Version nicht zuordnen.";
+"The response changed. Refresh the review before editing it." = "Die Antwort hat sich geändert. Aktualisiere die Rezension, bevor du sie bearbeitest.";
+"Blitz is already submitting a response to this review." = "Blitz sendet bereits eine Antwort auf diese Rezension.";
+"Enter a response of 1 to 5,970 characters." = "Gib einen Antworttext mit höchstens 5.970 Zeichen ein.";
+"The result of submitting the response is unknown. Refresh the review before trying again." = "Es ist unklar, ob Apple die Antwort übernommen hat. Aktualisiere die Rezension vor einem erneuten Versuch.";
+"Review limit must be between 1 and 200." = "Die Anzahl der Rezensionen muss zwischen 1 und 200 liegen.";

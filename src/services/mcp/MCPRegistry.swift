@@ -544,7 +544,8 @@ enum MCPRegistry {
         // ASC credential pre-fill — no approval needed, user must click Save
         case "asc_set_credentials":
             return .query
-        case "store_china_declarations_get", "store_previews_list", "store_availability_get": return .query
+        case "store_china_declarations_get", "store_previews_list", "store_availability_get", "store_customer_reviews_list": return .query
+        case "store_customer_review_reply": return .ascCustomerReviewMutation
         case "store_china_declaration_set": return .ascComplianceMutation
         case "store_availability_set": return .ascAvailabilityMutation
         case "store_preview_upload", "store_preview_set_poster": return .ascPreviewMutation

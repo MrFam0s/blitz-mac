@@ -103,7 +103,7 @@ actor MCPExecutor {
     private var targetLease: UUID?
     private static let gateableCategories: [ApprovalRequest.ToolCategory] = [
         .ascFormMutation, .ascScreenshotMutation, .ascSubmitMutation,
-        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation,
+        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascCustomerReviewMutation,
         .buildPipeline, .projectMutation, .settingsMutation, .simulatorControl,
     ]
 
@@ -231,8 +231,19 @@ actor MCPExecutor {
             || name == "screenshots_save" {
             previousNavigation = try await preNavigateASCTool(name: name, arguments: arguments)
         }
+        let description: String
+        if category == .ascCustomerReviewMutation, let target = arguments["target"] as? [String: String],
+           let bundle = target["bundleId"], let platform = target["platform"], let reviewId = arguments["reviewId"] as? String {
+            if arguments["expectedResponseRevision"] != nil {
+                description = L10n.tr("Die öffentliche Antwort auf die Rezension \(reviewId) für \(bundle) (\(platform)) durch diesen Text ersetzen?")
+            } else {
+                description = L10n.tr("Diese Antwort auf die Rezension \(reviewId) für \(bundle) (\(platform)) zur Veröffentlichung senden?")
+            }
+        } else {
+            description = L10n.tr("Werkzeug „\(name)“ ausführen?")
+        }
         let request = ApprovalRequest(id: UUID().uuidString, toolName: name,
-            description: "Execute '\(name)'", parameters: arguments.mapValues { "\($0)" }, category: category)
+            description: description, parameters: arguments.mapValues { "\($0)" }, category: category)
         if request.requiresApproval(permissionToggles: await SettingsService.shared.permissionToggles) {
             let approved = await requestApproval(request)
             guard approved else {
@@ -342,14 +353,29 @@ actor MCPExecutor {
 
             let alert = NSAlert()
             alert.messageText = L10n.tr("Anfrage des KI-Agenten")
-            alert.informativeText = L10n.tr("Werkzeug „\(request.toolName)“ ausführen?")
+            alert.informativeText = request.description
             alert.alertStyle = .informational
             alert.addButton(withTitle: L10n.tr("Erlauben"))
             alert.addButton(withTitle: L10n.tr("Ablehnen"))
 
             let checkbox = NSButton(checkboxWithTitle: L10n.tr("Alle Blitz-Neo-Aktionen künftig automatisch erlauben"), target: nil, action: nil)
             checkbox.state = .off
-            alert.accessoryView = checkbox
+            if request.category == .ascCustomerReviewMutation, let body = request.parameters["responseBody"] {
+                let scroll = NSTextView.scrollableTextView()
+                let text = scroll.documentView as? NSTextView
+                text?.isEditable = false
+                text?.font = .systemFont(ofSize: NSFont.systemFontSize)
+                text?.string = body
+                scroll.widthAnchor.constraint(equalToConstant: 400).isActive = true
+                scroll.heightAnchor.constraint(equalToConstant: 140).isActive = true
+                let stack = NSStackView(views: [scroll, checkbox])
+                stack.orientation = .vertical
+                stack.alignment = .leading
+                stack.frame.size = stack.fittingSize
+                alert.accessoryView = stack
+            } else {
+                alert.accessoryView = checkbox
+            }
 
             // Auto-deny after 5 minutes
             let timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: false) { _ in

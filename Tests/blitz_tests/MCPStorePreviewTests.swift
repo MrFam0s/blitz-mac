@@ -25,7 +25,8 @@ struct MCPStorePreviewTests {
     }
 
     private func workflow(_ fixture: Fixture) throws -> MCPStorePreviews {
-        try MCPStorePreviews(versionID: "version-2-7", platform: "MAC_OS", locale: "de-DE", deviceType: "DESKTOP", run: fixture.run)
+        try MCPStorePreviews(appID: "123456789", versionID: "version-2-7", platform: "MAC_OS",
+                             locale: "de-DE", deviceType: "DESKTOP", run: fixture.run)
     }
 
     private func inventory(id: String? = nil, poster: String? = nil, state: String = "COMPLETE", digest: String? = nil,
@@ -49,8 +50,8 @@ struct MCPStorePreviewTests {
     @Test func listingResolvesTheExactLocaleAndDoesNotReturnSignedURLs() async throws {
         let fixture = Fixture([loc, try inventory(id: "preview-one", poster: code, digest: checksum)])
         let result = try await workflow(fixture).list()
-        #expect(fixture.calls[0] == ["localizations", "list", "--type", "version", "--version", "version-2-7",
-                                     "--locale", "de-DE", "--paginate", "--output", "json"])
+        #expect(fixture.calls[0] == ["localizations", "list", "--type", "version", "--app", "123456789",
+                                     "--version", "version-2-7", "--locale", "de-DE", "--paginate", "--output", "json"])
         #expect(fixture.calls[1] == ["video-previews", "list", "--version-localization", "german-version-loc", "--output", "json"])
         #expect(result["setId"] as? String == "osx-set")
         let row = try #require((result["previews"] as? [[String: Any]])?.first)
@@ -72,7 +73,8 @@ struct MCPStorePreviewTests {
             #expect(fixture.calls.count == 2)
         }
         #expect(throws: MCPStorePreviewError.self) {
-            try MCPStorePreviews(versionID: "one", platform: "MAC_OS", locale: "de-DE", deviceType: "IPHONE_67", run: foreignLocale.run)
+            try MCPStorePreviews(appID: "123456789", versionID: "one", platform: "MAC_OS", locale: "de-DE",
+                                 deviceType: "IPHONE_67", run: foreignLocale.run)
         }
     }
 

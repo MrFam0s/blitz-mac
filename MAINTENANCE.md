@@ -6,6 +6,34 @@ from `main` as `chore/asc-<version>` and open a draft pull request against
 `main` for review. The working branch can be deleted after the merge.
 Published versions are identified by their release tags.
 
+## ASC 7.9.0 integration
+
+The shared helper advances from ASC 7.2.0 to the official 7.9.0 release.
+The annotated tag object `3473e69b0a303d3bbda87a753ecc1a4d84aff333`
+resolves to `73acf9fddb94c733aa63244997aab907c5cca3a9`. Bundle verification
+reads the expected version and commit from the helper build script.
+The upstream module continues to request Go 1.27.4.
+
+The upstream CLI now supports Shared Location and Dating and Relationships
+through metadata, the questionnaire and release validation. The old age-rating
+patch has been removed. The remaining patch binds the China declaration to
+the requirement verified for the selected app and preserves upstream dry-run
+and read-only behavior.
+
+The newer CLI checks app ownership even when given a version resource ID.
+Blitz passes the bound app ID to the preview-localization lookup and the release
+skill supplies it when reading or editing the version's age questionnaire.
+The [upstream changes](https://github.com/rorkai/App-Store-Connect-CLI/compare/7.2.0...7.9.0)
+also cover review recovery, screenshot replacement, TestFlight group assignment
+and CLI receipts after partial writes.
+
+On macOS 27.2.1 with Xcode 27.2 and Go 1.27.4, 1,925 top-level Go tests
+passed, including the direct CLI / protocol comparison over 2,052 cases.
+The Swift suite passed all 793 Swift Testing cases and both XCTest cases.
+The release bundle passed strict, recursive Developer ID signature verification.
+Its embedded helper passed the pin, protocol ping and direct/`cli.exec` checks.
+All Store-facing tests used isolated configurations and fixtures.
+
 ## 1.0.85 build 105 — release from main
 
 The update dialog resolves CHANGELOG.md through GitHub's default branch. It

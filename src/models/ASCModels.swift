@@ -416,11 +416,15 @@ struct TrackSlot: Identifiable, Equatable {
 
 // MARK: - CustomerReview
 
-struct ASCCustomerReview: Decodable, Identifiable {
+struct ASCCustomerReview: Decodable, Identifiable, Equatable {
     let id: String
     let attributes: Attributes
+    var versionId: String?
+    var response: ASCCustomerReviewResponse?
 
-    struct Attributes: Decodable {
+    enum CodingKeys: String, CodingKey { case id, attributes }
+
+    struct Attributes: Decodable, Equatable {
         let rating: Int
         let title: String?
         let body: String?

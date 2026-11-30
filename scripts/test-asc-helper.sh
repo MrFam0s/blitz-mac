@@ -10,13 +10,23 @@ case "$TEST_JOBS" in
 esac
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
-# Never inherit an external token command, broker or another account into tests.
-unset ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY ASC_PRIVATE_KEY_PATH ASC_PRIVATE_KEY_B64
-unset ASC_BEARER_TOKEN ASC_BEARER_TOKEN_COMMAND ASC_KEY_TYPE ASC_PROFILE
-unset ASC_WEB_BROKER_URL ASC_WEB_BROKER_TOKEN
+# Keep account credentials, external sign-in commands and live-test switches
+# out of both Go test binaries and the production helper used for smoke tests.
+for variable in "${!ASC_@}"; do
+    unset "$variable"
+done
 export ASC_CONFIG_PATH="$TEST_DIR/absent-config.json"
+export ASC_WEB_SESSION_CACHE_DIR="$TEST_DIR/web-sessions"
+# Upstream's testguard preserves our isolated config for subprocesses.
+export ASC_TEST_ENV_ISOLATED=1
 export ASC_BYPASS_KEYCHAIN=1 ASC_TELEMETRY_DISABLED=1 ASC_SKILLS_AUTO_CHECK=0
 export GOMAXPROCS="$TEST_JOBS"
+# Keep verbose reporting. Ignore inherited selectors (e.g. -short) and build
+# tags (integration enables live tests). A nonempty value also overrides go env.
+case " ${GOFLAGS:-} " in
+    *" -v "*) export GOFLAGS="-p=1 -v" ;;
+    *) export GOFLAGS="-p=1" ;;
+esac
 python3 -B "$ROOT_DIR/scripts/test-asc-test-overlay.py"
 HELPER_PATH="$(bash "$ROOT_DIR/scripts/build-asc-helper.sh")"
 TEST_OVERLAY="$(python3 "$ROOT_DIR/scripts/prepare-asc-test-overlay.py" \
@@ -27,5 +37,11 @@ TEST_OVERLAY="$(python3 "$ROOT_DIR/scripts/prepare-asc-test-overlay.py" \
         -overlay "$TEST_OVERLAY" ./internal/asc ./internal/helper ./internal/cli/validate ./internal/validation ./internal/cli/agerating ./internal/cli/metadata ./cmd/ascd
     "$GO_BINARY" test -p 1 -parallel "$TEST_JOBS" -count=1 -timeout=2m \
         -run '^Test(Blitz(ReleaseTeam|ReleaseCompliance|Session)|ListAppCompliance|SetAppCompliance|WebAppsCompliance)' ./internal/web ./internal/cli/web
+    # The upstream CLI owns the new age fields and verifies the selected app for previews.
+    age_tests='AgeRating(SetAllNoneUsesSafeDefaultsAndPreservesOverrides|EditLocationAndRelationships|ViewRejectsForeignVersionBeforeDeclarationRead)'
+    metadata_tests='MetadataAgeRatingPullPlanApproveApply|SparseAppFieldCommandsSendExactQueries|ValidateAgeRatingFixUsesSelectedAppInfo'
+    "$GO_BINARY" test -p 1 -parallel "$TEST_JOBS" -count=1 -timeout=2m \
+        -run "^Test($age_tests|$metadata_tests|LocalizationsListSelectedVersionChecksOwnership)$" \
+        ./internal/cli/cmdtest
 )
 python3 "$ROOT_DIR/scripts/verify-asc-helper.py" "$HELPER_PATH"

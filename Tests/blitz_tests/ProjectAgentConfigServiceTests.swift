@@ -21,6 +21,8 @@ import Testing
                        BlitzPaths.nodeDir.appendingPathComponent("iphone-mcp").path]
     let expectedToml = bundledArgs.map { "\"\($0)\"" }.joined(separator: ", ")
     #expect(codexConfig.contains("args = [\(expectedToml)]"))
+    #expect(codexConfig.contains("\"store_customer_reviews_list\""))
+    #expect(codexConfig.contains("\"store_customer_review_reply\""))
 
     let mcpConfigURL = tempDirectory.appendingPathComponent(".mcp.json")
     let mcpConfigData = try Data(contentsOf: mcpConfigURL)
@@ -77,6 +79,8 @@ import Testing
     let enabledPermissions = try #require(enabled["permissions"] as? [String: Any])
     let enabledAllow = try #require(enabledPermissions["allow"] as? [String])
     #expect(enabledAllow.contains("mcp__blitz-macos__asc_fill_form"))
+    #expect(enabledAllow.contains("mcp__blitz-macos__store_customer_reviews_list"))
+    #expect(enabledAllow.contains("mcp__blitz-macos__store_customer_review_reply"))
     #expect(enabledAllow.contains("mcp__blitz-iphone__device_action"))
     #expect(enabledAllow.contains("Bash(asc:*)"))
 

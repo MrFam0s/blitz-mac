@@ -84,6 +84,11 @@ extension ASCManager {
     func selectReleasePlatform(_ platform: ProjectPlatform?) {
         guard configuredReleasePlatform != platform else { return }
         releasePlatform = platform
+        customerReviewTargetRevision = UUID()
+        customerReviewList = nil
+        loadedTabs.remove(.reviews)
+        tabError.removeValue(forKey: .reviews)
+        tabLoadedAt.removeValue(forKey: .reviews)
         selectedTestFlightBuildId = nil
         selectedBuildId = nil
         trackSlots = [:]
