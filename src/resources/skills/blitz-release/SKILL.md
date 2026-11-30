@@ -166,10 +166,10 @@ After Store edits on a prepared release, follow the same-build check below.
 
 Use the Store access procedure above. Reconcile an uncertain submit before writing.
 
-- **Age rating:** Use `asc age-rating view --version-id VERSION_ID --fields sharedLocation,datingAndRelationships`
-  on the bound version. An explicit `false` is an answer. For a missing answer,
+- **Age rating:** Use `asc age-rating view --app APP_ID --version-id VERSION_ID --fields sharedLocation,datingAndRelationships`
+  with the app and version IDs from the bound release. An explicit `false` is an answer. For a missing answer,
   check the shipping features covered by the declaration. Within the authorized
-  scope, use `asc age-rating edit --version-id VERSION_ID` with only the
+  scope, use `asc age-rating edit --app APP_ID --version-id VERSION_ID` with only the
   applicable flag(s), `--shared-location true|false` and/or
   `--dating-and-relationships true|false`. Read the fields back and compare
   them to the intended values.

@@ -42,8 +42,8 @@
 +			return nil, errors.New("unverified app compliance collection")
 +		}
 +		var pagination struct {
-+			Next string
-+			Links struct { Next string }
++			Next  string
++			Links struct{ Next string }
 +		}
 +		if err := json.Unmarshal(responseBody, &pagination); err != nil || pagination.Next != "" || pagination.Links.Next != "" {
 +			return nil, errors.New("incomplete app compliance collection")
@@ -67,7 +67,7 @@
  			CountriesOrRegions: item.Countries,
  			FormID:             item.FormID,
  			DateSigned:         item.DateSigned,
-@@ -293,7 +326,16 @@
+@@ -308,7 +341,16 @@
  	if index < 0 {
  		return nil, fmt.Errorf("app compliance requirement %q was not found for app %q", declaration.Requirement, appID)
  	}

@@ -25,7 +25,7 @@ func TestBlitzLocationAndDatingAnswers(t *testing.T) {
 				t.Fatal(err)
 			}
 			missing := map[string]bool{}
-			for _, check := range validation.AgeRatingChecks(mapAgeRatingDeclaration(attrs)) {
+			for _, check := range validation.AgeRatingChecks(mapAgeRatingDeclaration("info", attrs)) {
 				if check.ID == "age_rating.missing_field" && check.Severity == validation.SeverityError {
 					missing[check.Field] = true
 				}

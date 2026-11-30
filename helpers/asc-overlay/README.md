@@ -1,13 +1,14 @@
 # ASC integration in Blitz
 
-Blitz Neo builds official ASC **7.2.0**, commit
-`1bf81d53a6cd04e7364bee6e2f15a85ba52ac463`, from
+Blitz Neo builds official ASC **7.9.0**, commit
+`73acf9fddb94c733aa63244997aab907c5cca3a9`, from
 https://github.com/rorkai/App-Store-Connect-CLI.
 
 The upstream source is an unmodified pinned submodule. `scripts/build-asc-helper.sh`
 exports it into `.build/asc-source`, adds this overlay and builds `cmd/ascd`.
-The build also applies `helpers/asc-7.2.0-age-rating.patch` to the staging tree.
-It backports the two boolean fields introduced in [Apple API 4.6.1](https://developer.apple.com/documentation/appstoreconnectapi/app-store-connect-api-4-6-1-release-notes) to the 7.2.0 CLI, its typed responses and release validator. Review this patch on every ASC update and remove it when the pin supports both fields upstream.
+ASC now handles the Shared Location and Dating and Relationships age-rating
+questions in its typed responses, CLI, metadata commands and release validator.
+Blitz tests those fields against the pinned upstream implementation.
 Go must satisfy upstream's `go.mod` (currently Go 1.27.0 with the patched Go 1.27.4 toolchain).
 Use Go 1.27.4 or newer in that release line, rather than building with 1.27.3;
 the upstream toolchain directive includes a `net/http` security correction.
@@ -116,7 +117,7 @@ addition to the transport and CLI compatibility checks above.
 
 ## Upstream test-only stdout capture workaround
 
-ASC 7.2.0's `captureXcodeCloudStdout` writes to an `os.Pipe` synchronously
+ASC 7.9.0's `captureXcodeCloudStdout` writes to an `os.Pipe` synchronously
 before draining it. The wide Xcode Cloud table can fill that pipe on macOS and
 deadlock the otherwise unchanged `internal/asc` tests. The existing upstream
 `captureStdout` already drains concurrently and closes both descriptors.
@@ -130,10 +131,11 @@ review or remove the workaround when advancing the ASC pin.
 
 `scripts/test-asc-helper.sh` runs the generator's offline regression tests, builds
 the helper, and applies that test overlay with bounded parallelism (default 2,
-`BLITZ_ASC_TEST_JOBS` accepts 1–4). Packages run sequentially so Go process
-and package parallelism do not multiply that CPU budget. It includes `internal/asc`, `internal/helper`,
-`internal/cli/validate` and the `TestBlitzReleaseTeam`/`TestBlitzSession` web regressions. To
-reuse an existing staging tree without rebuilding:
+`BLITZ_ASC_TEST_JOBS` accepts 1–4). The script clears inherited ASC variables
+and runs with a temporary config and web-session directory. Packages run
+sequentially. Coverage includes transport, the complete CLI tree, app-bound
+release checks, web-session import and mocked CLI tests for age ratings and preview
+localization selection. To reuse an existing staging tree without rebuilding:
 
 ```sh
 test_overlay_dir="$(mktemp -d)"
@@ -150,5 +152,5 @@ The `release.readiness` helper reads China mainland selection from the app's
 public territory availability records. For a selected storefront, the same
 app/provider-bound web session reads Apple's AI-generated content and security
 assessment requirements. The pinned compliance reader has a strict release
-entry point in `helpers/asc-7.2.0-release-compliance.patch`. It rejects
+entry point in `helpers/asc-7.9.0-release-compliance.patch`. It rejects
 incomplete or mismatched responses. Only check results leave the helper.

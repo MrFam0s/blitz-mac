@@ -31,7 +31,8 @@ extension MCPExecutor {
     func executePreviewTool(name: String, arguments: [String: Any], context: MCPStoreContext) async throws -> [String: Any] {
         guard let versionID = context.versionID, let locale = arguments["locale"] as? String,
               let device = arguments["deviceType"] as? String else { throw ReleaseWorkflowError.invalidTarget }
-        let previews = try MCPStorePreviews(versionID: versionID, platform: context.platform, locale: locale, deviceType: device) { args, timeout in
+        let previews = try MCPStorePreviews(appID: context.appID, versionID: versionID, platform: context.platform,
+                                           locale: locale, deviceType: device) { args, timeout in
             try await context.validate()
             let result = try await context.service.cliExec(args: args, responseTimeoutSeconds: timeout)
             guard result.exitCode == 0 else {
