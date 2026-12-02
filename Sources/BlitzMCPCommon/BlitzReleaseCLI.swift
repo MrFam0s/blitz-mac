@@ -33,7 +33,13 @@ public enum BlitzReleaseCLI {
     it as resumeSubmissionId to submit with the unchanged operationId, accountKey,
     confirmationDigest and confirm=true. This rechecks all release guards and
     submits only that existing draft. It never creates another draft. If the final
-    submit has an uncertain outcome, only status is allowed; do not replay it.
+    submit has an uncertain outcome, use status on that operation; do not replay it.
+    A pending operation for the same app and platform can block preparation before
+    Blitz checks a different build. Use ASC's read commands to check the requested
+    public version and its attached build separately from the uploaded build.
+    After an authorized replacement of an app-only draft, prepare the newly bound
+    version/build. Blitz verifies that the old review was cleared before issuing
+    a fresh operation. Keep the new operation ID for validation and submission.
     Legacy records without write phases additionally report
     requiresLegacyRecoveryConfirmation. Continue them with
     confirmLegacyDraftRecovery=true only when documented evidence proves that

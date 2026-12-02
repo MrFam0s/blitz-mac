@@ -157,6 +157,7 @@
 "Ein anderes Projekt wird bereits erstellt. Warte, bis der Vorgang abgeschlossen ist." = "Ein anderes Projekt wird bereits erstellt. Warte, bis der Vorgang abgeschlossen ist.";
 "Ein benötigter Projektpfad ist kein Ordner." = "Ein benötigter Projektpfad ist kein Ordner.";
 "Ein vorheriger Schreibauftrag hat einen unklaren Ausgang. Nur den Status abgleichen; nicht erneut einreichen." = "Ein vorheriger Schreibauftrag hat einen unklaren Ausgang. Nur den Status abgleichen; nicht erneut einreichen.";
+"Der Vorgang für Version {0} (Build {1}) ist noch ungeklärt. Prüfe Vorgang {2} mit blitz-neo release status. Blitz hat die angeforderte Version und ihren Build bei dieser Vorbereitung noch nicht mit Apple abgeglichen." = "Der Vorgang für Version {0} (Build {1}) ist noch ungeklärt. Prüfe Vorgang {2} mit blitz-neo release status. Blitz hat die angeforderte Version und ihren Build bei dieser Vorbereitung noch nicht mit Apple abgeglichen.";
 "Einige App-Status konnten nicht aktualisiert werden" = "Einige App-Status konnten nicht aktualisiert werden";
 "Enter a project name containing letters or numbers." = "Gib einen Projektnamen mit Buchstaben oder Zahlen ein.";
 "Entwurf {0} wurde angelegt, aber nicht vollständig vorbereitet: {1}" = "Entwurf {0} wurde angelegt, aber nicht vollständig vorbereitet: {1}";

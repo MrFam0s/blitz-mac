@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.93 (build 115)
+
+- Release preparation identifies the earlier operation when an uncertain submission blocks a different version or build.
+- The release workflow checks the public Store version and its attached build before preparing a confirmed replacement. The previous operation retains its submission history.
+
 ## 1.0.91 (build 112)
 
 - Blitz Neo and its terminal CLI now use ASC 7.9.0. Preview video and age-rating workflows explicitly select the app that owns the version.

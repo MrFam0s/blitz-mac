@@ -49,6 +49,39 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         self.readinessReport = readinessReport
     }
 
+    func submissionRetired(_ id: String, previousItemID: String, target: ReleaseWorkflowTarget) async throws -> Bool {
+        try target.validate()
+        guard accountKey == target.accountKey else { throw ReleaseWorkflowError.accountChanged }
+        guard ReleaseWorkflowTarget.validID(id), ReleaseWorkflowTarget.validID(previousItemID) else {
+            throw ReleaseWorkflowError.invalidTarget
+        }
+        let response: [String: Any]
+        do {
+            response = try await request("GET", "/v1/reviewSubmissions/\(id)?include=app")
+        } catch ReleaseWorkflowAPIError.appleResponse(let error) where error.httpStatus == 404 &&
+            !error.codes.isEmpty && error.codes.allSatisfy({ $0 == "NOT_FOUND" || $0 == "NOT_FOUND.RESOURCE_NOT_FOUND" }) {
+            return true
+        }
+        guard let review = response["data"] as? [String: Any], review["id"] as? String == id else { return false }
+        let items = try await all("/v1/reviewSubmissions/\(id)/items", query: ["include": "appStoreVersion"])
+        return Self.isRetired(review, items: items, previousItemID: previousItemID, target: target)
+    }
+
+    private static func isRetired(_ review: [String: Any], items: [[String: Any]],
+                                  previousItemID: String, target: ReleaseWorkflowTarget) -> Bool {
+        guard review["type"] as? String == "reviewSubmissions",
+              relationshipID(review, "app", type: "apps") == target.appID,
+              let attrs = review["attributes"] as? [String: Any], attrs["platform"] as? String == target.platform else { return false }
+        switch attrs["state"] as? String {
+        case "READY_FOR_REVIEW":
+            return attrs["submittedDate"] is NSNull && items.isEmpty
+        case "COMPLETE":
+            return items.isEmpty || (items.count == 1 && items[0]["type"] as? String == "reviewSubmissionItems" &&
+                items[0]["id"] as? String == previousItemID && (items[0]["attributes"] as? [String: Any])?["state"] as? String == "REMOVED")
+        default: return false
+        }
+    }
+
     func snapshot(_ target: ReleaseWorkflowTarget) async throws -> ReleaseWorkflowSnapshot {
         try target.validate()
         guard accountKey == target.accountKey else { throw ReleaseWorkflowError.accountChanged }
@@ -223,6 +256,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             guard let submission = created["data"] as? [String: Any],
                   submission["type"] as? String == "reviewSubmissions" else { throw ReleaseWorkflowAPIError.invalidResponse }
             submissionID = try Self.id(submission)
+            guard target.retiredSubmissionItems[submissionID] == nil else { throw ReleaseWorkflowError.uncertainOutcome }
             try await progress(.init(phase: .submissionCreated, submissionID: submissionID))
         }
 
@@ -369,11 +403,20 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
                   let state = attributes["state"] as? String else { throw ReleaseWorkflowAPIError.invalidResponse }
             if let app = Self.relationshipID(submission, "app"), app != target.appID { throw ReleaseWorkflowError.identityChanged }
             let platform = attributes["platform"] as? String
-            if let platform, platform != target.platform { continue }
             let id = try Self.id(submission)
+            if let platform, platform != target.platform {
+                guard target.retiredSubmissionItems[id] == nil else { throw ReleaseWorkflowError.identityChanged }
+                continue
+            }
             let includes = target.reviewItems.isEmpty ? "appStoreVersion" :
                 "appStoreVersion,inAppPurchaseVersion,subscriptionVersion,subscriptionGroupVersion"
             let items = try await all("/v1/reviewSubmissions/\(id)/items", query: ["include": includes])
+            if platform != nil, let previousItemID = target.retiredSubmissionItems[id] {
+                guard Self.isRetired(submission, items: items, previousItemID: previousItemID, target: target) else {
+                    throw ReleaseWorkflowError.uncertainOutcome
+                }
+                continue
+            }
             if platform == nil {
                 // Apple can retain undated, empty drafts for an already released version with a null platform.
                 guard submission["type"] as? String == "reviewSubmissions",

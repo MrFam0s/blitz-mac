@@ -2,17 +2,18 @@ import Foundation
 import Testing
 @testable import Blitz
 
-private func workflowTarget(_ root: URL, app: String = "app1", build: String = "build1") -> ReleaseWorkflowTarget {
+private func workflowTarget(_ root: URL, app: String = "app1", version: String = "version1", build: String = "build1") -> ReleaseWorkflowTarget {
     ReleaseWorkflowTarget(projectID: "project1", projectPath: root.resolvingSymlinksInPath().path,
         appID: app, bundleID: "org.example.App", platform: "IOS", accountKey: "issuer:key",
-        versionID: "version1", buildID: build)
+        versionID: version, buildID: build)
 }
 
 private func workflowSnapshot(app: String = "app1", build: String = "build1", attached: String? = "build1",
                               content: String = "content-a", state: String = "PREPARE_FOR_SUBMISSION",
-                              mode: String = "MANUAL", valid: Bool = true) -> ReleaseWorkflowSnapshot {
+                              mode: String = "MANUAL", valid: Bool = true, version: String = "1.2",
+                              buildNumber: String = "12") -> ReleaseWorkflowSnapshot {
     ReleaseWorkflowSnapshot(appID: app, bundleID: "org.example.App", versionID: "version1", platform: "IOS",
-        versionString: "1.2", buildID: build, buildNumber: "12", buildValid: valid,
+        versionString: version, buildID: build, buildNumber: buildNumber, buildValid: valid,
         attachedBuildID: attached, appleState: state, releaseType: mode, contentDigest: content,
         submissionID: state == "WAITING_FOR_REVIEW" ? "submission1" : nil,
         submissionState: state == "WAITING_FOR_REVIEW" ? "WAITING_FOR_REVIEW" : nil)
@@ -24,6 +25,13 @@ private actor WorkflowMockAPI: ReleaseWorkflowAPI {
     var report = ReleaseWorkflowValidation(ready: true, blocking: 0, warnings: 0, unverified: 0, checkIDs: ["metadata.required"])
     var readinessFails = false
     var submitFails = false
+    var pendingItemID: String?
+    var retiredSubmission = false
+    func recordPendingItem(_ id: String) { pendingItemID = id }
+    func retireSubmission() { retiredSubmission = true }
+    func submissionRetired(_ id: String, previousItemID: String, target: ReleaseWorkflowTarget) async throws -> Bool {
+        retiredSubmission && id == "submission1" && previousItemID == pendingItemID
+    }
     var modeFails = false
     var submissions = 0
     var modeWrites = 0
@@ -69,7 +77,7 @@ private actor WorkflowMockAPI: ReleaseWorkflowAPI {
     func submit(_ target: ReleaseWorkflowTarget, expectedContentDigest: String, expectedFingerprintVersion: Int?, expectedReleaseMode: ReleaseWorkflowMode, resumingSubmissionID: String?,
                 progress: @escaping @Sendable (ReleaseSubmissionProgress) async throws -> Void) async throws -> String? {
         submissions += 1
-        try await progress(.init(phase: .submitting, submissionID: "submission1"))
+        try await progress(.init(phase: .submitting, submissionID: "submission1", submissionItemID: pendingItemID))
         if submitFails { throw ReleaseWorkflowAPIError.httpStatus(503) }
         value = workflowSnapshot(state: "WAITING_FOR_REVIEW", mode: value.releaseType ?? "MANUAL")
         try await progress(.init(phase: .acknowledged, submissionID: "submission1"))
@@ -177,9 +185,23 @@ private func workflowDirectory() -> URL {
     let restarted = ReleaseWorkflowService(directory: root, api: api)
     let status = try await restarted.status(operationID: record.operationID, accountKey: "issuer:key")
     #expect(status.state == .submissionPending)
-    for changed in [workflowTarget(root), workflowTarget(root, build: "build2")] {
-        await #expect(throws: ReleaseWorkflowError.self) { try await restarted.prepare(target: changed, mode: .manual) }
+    let reads = await api.snapshotReads
+    do {
+        _ = try await restarted.prepare(target: workflowTarget(root), mode: .manual)
+        Issue.record("Preparation replayed an operation with an uncertain result")
+    } catch ReleaseWorkflowError.uncertainOutcome {}
+    for changed in [workflowTarget(root, build: "build2"), workflowTarget(root, version: "version2")] {
+        do {
+            _ = try await restarted.prepare(target: changed, mode: .manual)
+            Issue.record("Preparation replaced an operation with an uncertain result")
+        } catch let ReleaseWorkflowError.previousReleasePending(version, build, operationID) {
+            #expect(version == record.versionString)
+            #expect(build == record.buildNumber)
+            #expect(operationID == record.operationID)
+        }
     }
+    #expect(await api.snapshotReads == reads)
+    #expect(try await restarted.activeOperation(target: workflowTarget(root)) == status)
     await #expect(throws: ReleaseWorkflowError.self) {
         try await restarted.submit(operationID: record.operationID, accountKey: "issuer:key", confirmationDigest: record.confirmationDigest)
     }
@@ -187,6 +209,46 @@ private func workflowDirectory() -> URL {
     await api.configure(value: workflowSnapshot(state: "WAITING_FOR_REVIEW"))
     let reconciled = try await restarted.status(operationID: record.operationID, accountKey: "issuer:key")
     #expect(reconciled.state == .submitted)
+    #expect(await api.submissions == 1)
+}
+
+@Test func releaseWorkflowRetargetsOnlyAfterTheOldDraftIsRetiredAndNewPublicBuildIsBound() async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let api = WorkflowMockAPI(), service = ReleaseWorkflowService(directory: root, api: api)
+    let first = try await service.prepare(target: workflowTarget(root), mode: .manual)
+    _ = try await service.validate(operationID: first.operationID, accountKey: first.target.accountKey)
+    await api.recordPendingItem("old-item")
+    await api.configure(submitFails: true)
+    await #expect(throws: ReleaseWorkflowError.self) {
+        try await service.submit(operationID: first.operationID, accountKey: first.target.accountKey, confirmationDigest: first.confirmationDigest)
+    }
+    let failed = try await service.loadRecord(operationID: first.operationID)
+    let target = workflowTarget(root, build: "build2")
+    let newVersion = workflowSnapshot(build: "build2", attached: "build2", version: "1.3", buildNumber: "13")
+    await api.configure(value: newVersion)
+    await #expect(throws: ReleaseWorkflowError.self) { try await service.prepare(target: target, mode: .manual) }
+    await api.retireSubmission()
+    var competing = newVersion
+    competing.hasSubmissionConflict = true
+    for ineligible in [competing, workflowSnapshot(build: "build2", attached: "build1", version: "1.3"),
+                       workflowSnapshot(build: "build2", attached: "build2")] {
+        await api.configure(value: ineligible)
+        await #expect(throws: ReleaseWorkflowError.self) { try await service.prepare(target: target, mode: .manual) }
+        #expect(try await service.activeOperation(target: target) == failed)
+    }
+    await api.configure(value: newVersion)
+    var untrusted = target
+    untrusted.retiredSubmissionItems["foreign-review"] = "foreign-item"
+    let prepared = try await service.prepare(target: untrusted, mode: .manual)
+    #expect(prepared.state == .prepared && prepared.versionString == "1.3" && prepared.buildNumber == "13")
+    #expect(prepared.operationID != first.operationID && prepared.confirmationDigest != first.confirmationDigest)
+    #expect(prepared.submissionID == nil && prepared.target.retiredSubmissionItems == ["submission1": "old-item"])
+    let restarted = ReleaseWorkflowService(directory: root, api: api)
+    #expect(try await restarted.prepare(target: target, mode: .manual) == prepared)
+    #expect(try await restarted.loadRecord(operationID: first.operationID) == failed)
+    await #expect(throws: ReleaseWorkflowError.self) {
+        try await restarted.submit(operationID: first.operationID, accountKey: first.target.accountKey, confirmationDigest: first.confirmationDigest)
+    }
     #expect(await api.submissions == 1)
 }
 
@@ -336,6 +398,17 @@ private actor WorkflowSnapshotFixture {
 
     var platformlessDraft: PlatformlessDraft?
     func configurePlatformlessDraft(_ value: PlatformlessDraft) { platformlessDraft = value }
+    var retiredReview: [String: Any]?
+    var retiredItems: [[String: Any]] = []
+    var returnRetiredID = false
+    func configureRetiredReview(occupied: Bool = false, reuse: Bool = false, dated: Bool = false) {
+        retiredReview = ["type": "reviewSubmissions", "id": "retired-review",
+            "attributes": ["platform": "IOS", "state": "READY_FOR_REVIEW", "submittedDate": dated ? "2026-01-02" as Any : NSNull()],
+            "relationships": ["app": ["data": ["type": "apps", "id": "app1"]]]]
+        retiredItems = occupied ? [["type": "reviewSubmissionItems", "id": "foreign-item",
+            "relationships": ["appEvent": ["data": ["type": "appEvents", "id": "foreign-event"]]]]] : []
+        returnRetiredID = reuse
+    }
     var interruptAfterCreatingDraft = false
     func interruptNextDraft() { interruptAfterCreatingDraft = true }
     var reversedScreenshots = false
@@ -394,7 +467,7 @@ private actor WorkflowSnapshotFixture {
             if path == "/v1/reviewSubmissionItems", editAfterItem { changedText = true }
             if path == "/v1/reviewSubmissions" {
                 createdDraft = true
-                object = ["data": ["id": "submission1", "type": "reviewSubmissions"]]
+                object = ["data": ["id": returnRetiredID ? "retired-review" : "submission1", "type": "reviewSubmissions"]]
             } else if path == "/v1/reviewSubmissionItems" {
                 addedVersion = true
                 object = ["data": ["id": "item1", "type": "reviewSubmissionItems"]]
@@ -442,6 +515,7 @@ private actor WorkflowSnapshotFixture {
                 if let platformlessDraft {
                     list = ["old-draft-a", "old-draft-b"].map { platformlessDraft.submission(id: $0, includeVersion: includeVersion) }
                 }
+                if let retiredReview { list.append(retiredReview) }
                 if existingSubmission || createdDraft {
                     var relationships = ["app": ["data": ["id": "app1", "type": "apps"]]]
                     if includeVersion {
@@ -457,6 +531,8 @@ private actor WorkflowSnapshotFixture {
                         "relationships": ["app": ["data": ["id": "app1", "type": "apps"]]]])
                 }
                 object = ["data": list]
+            case "/v1/reviewSubmissions/retired-review": object = ["data": try #require(retiredReview)]
+            case "/v1/reviewSubmissions/retired-review/items": object = ["data": retiredItems]
             case "/v1/reviewSubmissions/old-draft-a", "/v1/reviewSubmissions/old-draft-b":
                 let includes = url.queryItems?.first { $0.name == "include" }?.value?.split(separator: ",") ?? []
                 #expect(Set(includes) == ["app", "appStoreVersionForReview"])
@@ -543,6 +619,38 @@ private func fixtureAdapter(_ fixture: WorkflowSnapshotFixture) -> ReleaseWorkfl
     #expect(snapshot.hasSubmissionConflict)
     await #expect(throws: ReleaseWorkflowError.self) { try await adapter.submit(target, expectedContentDigest: snapshot.contentDigest) }
     #expect(await fixture.writes.isEmpty)
+}
+
+@Test func releaseWorkflowAdapterRetiresOnlyTheRecordedEmptyDraftAndSendsToADifferentReview() async throws {
+    let fixture = WorkflowSnapshotFixture(), adapter = fixtureAdapter(fixture)
+    var target = workflowTarget(workflowDirectory())
+    await fixture.configureRetiredReview()
+    #expect(try await adapter.snapshot(target).hasSubmissionConflict)
+    target.retiredSubmissionItems["retired-review"] = "old-item"
+    #expect(try await adapter.submissionRetired("retired-review", previousItemID: "old-item", target: target))
+    let ready = try await adapter.snapshot(target)
+    #expect(!ready.hasSubmissionConflict && ready.submissionID == nil)
+    await fixture.configureRetiredReview(occupied: true)
+    #expect(try await !adapter.submissionRetired("retired-review", previousItemID: "old-item", target: target))
+    await #expect(throws: ReleaseWorkflowError.self) { try await adapter.snapshot(target) }
+    await fixture.configureRetiredReview(dated: true)
+    await #expect(throws: ReleaseWorkflowError.self) { try await adapter.snapshot(target) }
+    await fixture.configureRetiredReview()
+    await fixture.configure(existing: true)
+    await #expect(throws: ReleaseWorkflowError.self) { try await adapter.submit(target, expectedContentDigest: ready.contentDigest) }
+    #expect(await fixture.writes.isEmpty)
+    await fixture.configure()
+    #expect(try await adapter.submit(target, expectedContentDigest: ready.contentDigest) == "submission1")
+    let writes = await fixture.writes
+    #expect(writes.map(\.path) == ["/v1/reviewSubmissions", "/v1/reviewSubmissionItems", "/v1/reviewSubmissions/submission1"])
+    let itemBody = try #require(writes[1].body)
+    #expect(!String(decoding: itemBody, as: UTF8.self).contains("retired-review"))
+    let alias = WorkflowSnapshotFixture()
+    await alias.configureRetiredReview(reuse: true)
+    await #expect(throws: ReleaseWorkflowError.self) {
+        try await fixtureAdapter(alias).submit(target, expectedContentDigest: ready.contentDigest)
+    }
+    #expect(await alias.writes.map(\.path) == ["/v1/reviewSubmissions"])
 }
 
 @Test func releaseWorkflowAdapterSubmitUsesExactVersionAppAndPlatform() async throws {

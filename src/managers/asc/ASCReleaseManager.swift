@@ -568,9 +568,11 @@ extension ASCManager {
             let previous = try await workflow.activeOperation(target: request.target)
             try ASCManualReleaseRequest.requireAppOnlyScope(previous: previous)
             if expectedReviewSubmissionID == nil, let previous,
+               !(previous.submissionProgress?.phase == .submitting && previous.target.versionID == request.target.versionID &&
+                 previous.target.buildID != request.target.buildID),
                previous.state == .submissionPending || previous.state == .releaseModePending || previous.state == .attachmentPending {
                 let reconciled = try await reconcile(previous)
-                if reconciled.state == .submitted, reconciled.reviewOutcome == "submitted", reconciled.target == request.target {
+                if reconciled.state == .submitted, reconciled.reviewOutcome == "submitted", reconciled.target.matchesRequestedRelease(request.target) {
                     await refreshTabData(.app)
                     return true
                 }
@@ -581,7 +583,7 @@ extension ASCManager {
             let prepared: ReleaseWorkflowRecord
             var resumeSubmissionID: String?
             if let expectedReviewSubmissionID {
-                guard !attachBuild, let previous, previous.target == request.target, previous.target.reviewItems.isEmpty else {
+                guard !attachBuild, let previous, previous.target.matchesRequestedRelease(request.target), previous.target.reviewItems.isEmpty else {
                     throw ASCError.notFound(L10n.tr("Die bestehende Einreichung passt nicht eindeutig zu diesem Release-Vorgang. Bitte den gespeicherten Vorgang über CLI oder MCP prüfen; es wurde kein neuer Entwurf angelegt."))
                 }
                 let reconciled = try await reconcile(previous)

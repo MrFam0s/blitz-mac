@@ -204,6 +204,17 @@ through raw ASC or create a new operation to bypass the journal. An unresolved
 partial Apple submission requires investigation; the backend does not delete or
 silently adopt another submission.
 
+### Replace an app-only draft with a different version and build
+
+After an explicitly authorized replacement, use `prepare` with the original
+public version resource ID, the new attached build ID and the existing release
+mode. Blitz checks the previous operation's recorded submission and item, the
+new marketing version and the editable state at Apple. It can start a fresh
+operation when the former review has been cleared and no other review conflicts.
+The new confirmation excludes the retired submission ID. Keep the new operation
+ID for validation and any later authorized submission. The old journal remains
+available as evidence of its original send attempt.
+
 ### Continue a verified draft
 
 Starting with 1.0.70, `status` distinguishes the active submission from historical

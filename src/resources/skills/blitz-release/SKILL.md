@@ -102,8 +102,27 @@ session cache, or treat any authentication receipt as legal-agreement acceptance
 ## Store changes through Blitz Neo
 
 If a previous submit has an uncertain outcome, reconcile the original operation
-with `blitz-neo release status` before changing any Store data. While the final
-send remains uncertain, continue read-only.
+with `blitz-neo release status`. Keep that public release read-only while the
+final send remains uncertain.
+
+If the requested version or build has changed, Blitz can stop `prepare` on the
+previous operation for the same account, app and platform before checking the
+new target. Use the bundled ASC CLI to establish what Apple actually has:
+
+- Read the previous submission with `review submissions-get --id SUBMISSION_ID --include app,items,appStoreVersionForReview`. Check the linked app and version, state and submission date.
+- Find the public version with `versions list --app APP_ID --platform PLATFORM --paginate`. If it exists, inspect its exact ID with `versions view --version-id VERSION_ID --include-build` and compare the attached build ID.
+- Find the upload with `builds list --app APP_ID --platform PLATFORM --version MARKETING_VERSION --build-number BUILD_NUMBER`. Report upload, public version/build association and Blitz preparation separately. Only a successful `prepare` for the requested target establishes that Blitz prepared it.
+
+If the public version is missing or still has the old build, report that gap.
+For an explicitly authorized replacement of an app-only draft, verify the old
+submission is undated, ready for review, and contains only the intended version
+item. Verify the replacement upload first. Remove that exact item from the draft,
+check that the old submission is empty and the version editable, then update the
+same public version resource and attach the verified new build. Read back the
+version, attached build and release mode after the changes. Preserve the journal.
+Prepare a fresh Blitz operation for the replacement and use its own operation ID
+and digest. Keep the old empty submission out of the new review. A request to
+replace a draft ends at preparation or validation unless submission is authorized.
 
 For previews, storefronts and mainland China declarations, use the dedicated
 `blitz_macos` tools when exposed in this chat. Use the original `accountKey` and

@@ -23,8 +23,11 @@ Aufruf erstellt oder veröffentlicht niemals automatisch alle Plattformen.
   Changelog und die Einreichung über die Blitz-Neo-CLI. Standard ist
   `AFTER_APPROVAL`, sofern der Nutzer oder eine ausdrücklich festgelegte
   Release-Vorgabe nichts anderes bestimmt. Vorbereitete Texte/Medien und exakte
-  App-, Versions- und Build-Zuordnungen bewahren. Bei unklarem Ergebnis nur den
-  bestehenden Vorgang abgleichen, nicht erneut einreichen. Gehören In-App-Käufe
+  App-, Versions- und Build-Zuordnungen bewahren. Bei unklarem Sendeausgang den
+  bestehenden Vorgang lesend abgleichen. Geht es inzwischen um eine andere
+  Version oder einen anderen Build, prüfe zusätzlich bei Apple, ob die öffentliche
+  Store-Version existiert und welcher Build ihr zugeordnet ist. Melde den
+  TestFlight-Upload und die bestätigte Store-Vorbereitung getrennt. Gehören In-App-Käufe
   oder Abos zum beauftragten Release, zusätzlich den Skill `asc-iap-attach` lesen
   und ihre exakten Metadaten-Versionen samt nötiger neuer Abo-Gruppen als
   `reviewItems` in denselben Blitz-Vorgang aufnehmen. Keine automatische Auswahl

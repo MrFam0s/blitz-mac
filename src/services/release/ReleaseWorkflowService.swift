@@ -35,6 +35,9 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
     let buildID: String
     let releaseTargetID: String?
     let reviewItems: [ReleaseReviewItem]
+    /// Old submission -> former app item. Never supplied by a release request.
+    /// Kept in the confirmation so subsequent operations cannot adopt a retired draft.
+    var retiredSubmissionItems: [String: String] = [:]
 
     init(projectID: String, projectPath: String, appID: String, bundleID: String, platform: String,
          accountKey: String, versionID: String, buildID: String, releaseTargetID: String? = nil,
@@ -47,7 +50,7 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
     }
     enum CodingKeys: String, CodingKey {
         case projectID = "projectId", projectPath, appID = "appId", bundleID = "bundleId", platform, accountKey
-        case versionID = "versionId", buildID = "buildId", releaseTargetID = "releaseTargetId", reviewItems
+        case versionID = "versionId", buildID = "buildId", releaseTargetID = "releaseTargetId", reviewItems, retiredSubmissionItems
     }
 
     init(from decoder: Decoder) throws {
@@ -59,6 +62,7 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
             versionID: try c.decode(String.self, forKey: .versionID), buildID: try c.decode(String.self, forKey: .buildID),
             releaseTargetID: try c.decodeIfPresent(String.self, forKey: .releaseTargetID),
             reviewItems: try c.decodeIfPresent([ReleaseReviewItem].self, forKey: .reviewItems) ?? [])
+        retiredSubmissionItems = try c.decodeIfPresent([String: String].self, forKey: .retiredSubmissionItems) ?? [:]
     }
 
     func encode(to encoder: Encoder) throws {
@@ -70,6 +74,7 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
         try c.encodeIfPresent(releaseTargetID, forKey: .releaseTargetID)
         // The exact bytes of existing app-only confirmation documents stay valid.
         if !reviewItems.isEmpty { try c.encode(reviewItems, forKey: .reviewItems) }
+        if !retiredSubmissionItems.isEmpty { try c.encode(retiredSubmissionItems, forKey: .retiredSubmissionItems) }
     }
 
     func validate() throws {
@@ -79,6 +84,7 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
               [appID, versionID, buildID].allSatisfy(Self.validID),
               reviewItems.count <= 199, Set(reviewItems).count == reviewItems.count,
               reviewItems.allSatisfy({ Self.validID($0.id) }),
+              retiredSubmissionItems.allSatisfy({ Self.validID($0.key) && Self.validID($0.value) }),
               projectPath.hasPrefix("/"),
               URL(fileURLWithPath: projectPath).resolvingSymlinksInPath().path == projectPath else {
             throw ReleaseWorkflowError.invalidTarget
@@ -89,6 +95,12 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
         !value.isEmpty && value.utf8.count <= 128 && value.utf8.allSatisfy {
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
         }
+    }
+
+    func matchesRequestedRelease(_ request: Self) -> Bool {
+        var bound = request
+        bound.retiredSubmissionItems = retiredSubmissionItems
+        return self == bound
     }
 }
 
@@ -170,6 +182,7 @@ struct ReleaseWorkflowValidation: Codable, Equatable, Sendable {
 protocol ReleaseWorkflowAPI {
     var accountKey: String { get }
     func snapshot(_ target: ReleaseWorkflowTarget) async throws -> ReleaseWorkflowSnapshot
+    func submissionRetired(_ id: String, previousItemID: String, target: ReleaseWorkflowTarget) async throws -> Bool
     func readiness(_ target: ReleaseWorkflowTarget) async throws -> ReleaseWorkflowValidation
     func readiness(_ target: ReleaseWorkflowTarget, resubmission: ReleaseResubmissionBinding?) async throws -> ReleaseWorkflowValidation
     func setReleaseMode(_ mode: ReleaseWorkflowMode, target: ReleaseWorkflowTarget) async throws
@@ -182,6 +195,7 @@ protocol ReleaseWorkflowAPI {
 }
 
 extension ReleaseWorkflowAPI {
+    func submissionRetired(_ id: String, previousItemID: String, target: ReleaseWorkflowTarget) async throws -> Bool { false }
     func readiness(_ target: ReleaseWorkflowTarget, resubmission: ReleaseResubmissionBinding?) async throws -> ReleaseWorkflowValidation {
         try await readiness(target)
     }
@@ -296,6 +310,7 @@ struct ReleaseWorkflowRecord: Codable, Equatable, Sendable {
 enum ReleaseWorkflowError: Error, LocalizedError {
     case invalidTarget, accountChanged, identityChanged, contentChanged, buildNotPrepared
     case unknownOperation, busy, unsafeState, confirmationRequired, notReady, uncertainOutcome, storage
+    case previousReleasePending(version: String, build: String, operationID: String)
     case submissionFailed(ReleaseSubmissionDiagnostic)
     var errorDescription: String? {
         switch self {
@@ -310,6 +325,8 @@ enum ReleaseWorkflowError: Error, LocalizedError {
         case .confirmationRequired: return L10n.tr("Der Bestätigungswert muss genau dem geprüften Release-Auftrag entsprechen.")
         case .notReady: return L10n.tr("Die frische Release-Prüfung hat offene oder nicht verifizierte Punkte gefunden.")
         case .uncertainOutcome: return L10n.tr("Ein vorheriger Schreibauftrag hat einen unklaren Ausgang. Nur den Status abgleichen; nicht erneut einreichen.")
+        case let .previousReleasePending(version, build, operationID):
+            return L10n.tr("Der Vorgang für Version \(version) (Build \(build)) ist noch ungeklärt. Prüfe Vorgang \(operationID) mit blitz-neo release status. Blitz hat die angeforderte Version und ihren Build bei dieser Vorbereitung noch nicht mit Apple abgeglichen.")
         case .submissionFailed(let diagnostic): return diagnostic.message
         case .storage: return L10n.tr("Der private Release-Zustand konnte nicht sicher gespeichert werden.")
         }
@@ -350,21 +367,47 @@ actor ReleaseWorkflowService {
         try await prepareInternal(target: target, mode: mode, attach: attach, preserveReviewSelection: preserveReviewSelection)
     }
 
-    private func prepareInternal(target: ReleaseWorkflowTarget, mode: ReleaseWorkflowMode,
+    private func prepareInternal(target requestedTarget: ReleaseWorkflowTarget, mode: ReleaseWorkflowMode,
                                  attach: (() async throws -> Void)?, preserveReviewSelection: Bool) async throws -> ReleaseWorkflowRecord {
+        var target = requestedTarget
         try target.validate()
         try checkAccount(target.accountKey, target: target)
         let lock = try acquire(target); defer { release(lock) }
         let previous = try activeRecord(target)
+        // Only a previously verified journal can supply retired identities.
+        target.retiredSubmissionItems = previous?.target.retiredSubmissionItems ?? [:]
         // App-only UI entry points must not silently replace a jointly prepared
         // selection. The check belongs under the same lock as the new journal.
         if preserveReviewSelection, let previous, previous.state != .submitted,
            previous.target.reviewItems != target.reviewItems { throw ReleaseWorkflowError.unsafeState }
-        if let previous, previous.state == .submissionPending || previous.state == .releaseModePending || previous.state == .attachmentPending {
-            // A new operation ID must not bypass a consumed mutation boundary.
-            throw ReleaseWorkflowError.uncertainOutcome
+        let snapshot: ReleaseWorkflowSnapshot
+        if let previous, [.submissionPending, .releaseModePending, .attachmentPending].contains(previous.state) {
+            guard previous.target.versionID != target.versionID || previous.target.buildID != target.buildID else {
+                throw ReleaseWorkflowError.uncertainOutcome
+            }
+            // Apple can reuse a public version resource when the owner replaces its
+            // marketing version. A blocked or missing item alone cannot release the old lock.
+            let pending = ReleaseWorkflowError.previousReleasePending(version: previous.versionString, build: previous.buildNumber,
+                                                                      operationID: previous.operationID)
+            let old = previous.target
+            guard previous.state == .submissionPending, previous.submissionProgress?.phase == .submitting,
+                  previous.resubmission == nil, old.reviewItems.isEmpty, target.reviewItems.isEmpty,
+                  old.projectID == target.projectID, old.projectPath == target.projectPath, old.releaseTargetID == target.releaseTargetID,
+                  old.appID == target.appID, old.accountKey == target.accountKey, old.platform == target.platform,
+                  old.bundleID == target.bundleID, old.versionID == target.versionID, old.buildID != target.buildID,
+                  previous.mode == mode,
+                  let id = previous.submissionID, previous.submissionProgress?.submissionID == id,
+                  let item = previous.submissionItemID, previous.submissionProgress?.submissionItemID == item,
+                  try await api.submissionRetired(id, previousItemID: item, target: old) else { throw pending }
+            target.retiredSubmissionItems[id] = item
+            snapshot = try await api.snapshot(target)
+            try snapshot.check(target) // Replacement must already be attached, including for the UI attach path.
+            guard snapshot.versionString != previous.versionString, snapshot.releaseType == mode.rawValue else {
+                throw ReleaseWorkflowError.identityChanged
+            }
+        } else {
+            snapshot = try await api.snapshot(target)
         }
-        let snapshot = try await api.snapshot(target)
         try snapshot.check(target, requirePreparedBuild: attach == nil)
         guard snapshot.buildValid else { throw ReleaseWorkflowError.buildNotPrepared }
         guard !snapshot.hasSubmissionConflict else { throw ReleaseWorkflowError.uncertainOutcome }
