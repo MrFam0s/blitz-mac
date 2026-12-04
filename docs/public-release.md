@@ -1,7 +1,7 @@
 # Public release preparation
 
 Public downloads come from this fork's GitHub releases. The current release is
-**1.0.85, build 105**, with ASC 7.2.0. Build 100 uses the tag `1.0.80`; the
+**1.0.95, build 117**, with ASC 7.9.0. Build 100 uses the tag `1.0.80`; the
 earlier dashboard distribution remains available as `v1.0.80` (build 99).
 Version 1.0.75 was the first regular
 release, following the 1.0.73 and 1.0.74 previews. Downloads
@@ -51,7 +51,7 @@ the repository. Submit through the shared ASC CLI and attach/verify the ticket
 with Apple's local tool:
 
 ```bash
-dmg="build/public/1.0.85-build105/BlitzNeo-1.0.85-arm64.dmg"
+dmg="build/public/1.0.95-build117/BlitzNeo-1.0.95-arm64.dmg"
 asc notarization submit --file "$dmg" --wait
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
