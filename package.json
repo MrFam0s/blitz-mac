@@ -11,6 +11,8 @@
     "build:app:release": "killall Blitz 2>/dev/null; bash scripts/bundle.sh release && open \".build/Blitz Neo.app\"",
     "build:pkg": "bash scripts/build-pkg.sh",
     "release": "bash scripts/build-public-release.sh",
+    "release:publish": "bash scripts/publish-public-release.sh",
+    "release:sync-docs": "bash scripts/publish-public-release.sh --sync-only",
     "install:local": "npm run build:pkg && sudo pkill -f blitz-postinstall 2>/dev/null; sudo installer -pkg build/BlitzNeo-*.pkg -target / -verbose && open \"/Applications/Blitz Neo.app\""
   },
   "devDependencies": {

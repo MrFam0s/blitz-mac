@@ -141,9 +141,9 @@ The native build engine is a local compatibility fallback. A normal SwiftPM
 build may be used with the appropriate Xcode toolchain components installed.
 The bundle is ad-hoc signed unless `APPLE_SIGNING_IDENTITY` selects your own
 Developer ID identity. Signing does not notarize or publish the app.
-Maintainers can prepare a signed DMG with `npm run release`; see
-[public release preparation](docs/public-release.md). That command does not bump
-versions, tag, push or publish anything.
+Maintainers can prepare a signed DMG with `npm run release`. After reviewing
+the GitHub draft, use `npm run release:publish -- "$tag"` to publish it and
+update the release documentation. See the [public release guide](docs/public-release.md).
 
 The ASC helper is built from the pinned official source with the protocol adapter
 in [helpers/asc-overlay](helpers/asc-overlay/README.md). Do not substitute an

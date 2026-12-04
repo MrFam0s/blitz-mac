@@ -34,6 +34,7 @@ against it, including an externally supplied `BLITZ_ASCD_PATH`.
 swift test --build-system native --jobs 4
 bash scripts/test-asc-helper.sh
 python3 -B scripts/test-release-metadata.py
+python3 -B scripts/test-public-release-workflow.py
 
 BLITZ_REQUIRE_SIGNED_RELEASE=1 BLITZ_SWIFT_BUILD_SYSTEM=native \
   BLITZ_BUILD_JOBS=4 bash scripts/bundle.sh release
@@ -91,17 +92,24 @@ Pushing to `main` does not publish a release. Once publication is approved,
 verify the tested commit is on this fork’s `main`, create a release draft
 targeting that exact commit, and upload only the final DMG and `SHA256SUMS`.
 Review the draft, then publish an authorized regular release with **prerelease
-disabled** and mark it as the latest release. Use prerelease only when a preview
-is explicitly intended.
+disabled** and mark it as the latest release using the local command below.
+Use the tag of the draft you have reviewed. The usual tag for the checked-out
+version is computed below.
+
+```bash
+tag=$(node -p '"v" + require("./package.json").version')
+npm run release:publish -- "$tag"
+```
+
 Do not use the upstream remote or a moving branch as an implicit release target.
 Verify the public tag, asset sizes and digests after publication.
 
-After publication, the **Sync public release documentation** workflow reads GitHub's
-latest regular release and updates the marked section above on the default branch.
-It reads the version, build number and ASC pin from the release tag and checks
-the uploaded DMG filename. You can also run the workflow from the Actions tab
-on the default branch, for example after editing an older tag or publishing
-from another workflow using GitHub's built-in token.
+After GitHub confirms publication, the same command updates the marked section
+above and pushes the documentation to `main`. It reads the version, build number
+and ASC pin from the tag of GitHub's latest regular release and checks the
+uploaded DMG filename. This runs on the maintainer's computer in a temporary
+checkout using their existing GitHub access. To catch up after an interrupted
+push or a release published through GitHub's website, run `npm run release:sync-docs`.
 
 GitHub source hosting and release downloads are the distribution mechanism; no
 paid Actions or external deployment service is required. Regular releases appear

@@ -63,8 +63,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release_json", type=Path, help="response from GitHub's releases/latest REST endpoint")
     parser.add_argument("--check", action="store_true", help="report stale documentation without changing it")
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1],
+                        help="checkout containing the release tag and the documentation to update")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = args.repo_root.resolve()
     path = root / "docs/public-release.md"
     try:
         release = json.loads(args.release_json.read_bytes())
