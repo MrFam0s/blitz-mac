@@ -80,6 +80,7 @@ struct SettingsView: View {
                 case .general:
                     generalSection
                 case .integrations:
+                    appleWebSessionSection
                     MCPSetupSection(mcpServer: mcpServer, agent: currentAgent)
                     TerminalToolsSection(settings: settings)
                 case .permissions:
@@ -134,6 +135,31 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var appleWebSessionSection: some View {
+        let asc = appState.ascManager
+        let account = asc.webSessionAccount
+        let lastCheck = asc.webSessionLastCheckedAt?.formatted(
+            Date.FormatStyle(date: .abbreviated, time: .shortened).locale(L10n.locale)
+        )
+        let status: String? = switch asc.webSessionCheckStatus {
+        case .unchecked: nil
+        case .verified: L10n.tr("Anmeldung bestätigt")
+        case .signInRequired: L10n.tr("Anmeldung erforderlich")
+        case .unavailable: L10n.tr("Prüfung nicht möglich")
+        }
+        return Section("App Store Connect") {
+            settingValue(L10n.tr("Apple-Account"), value: account ?? L10n.tr("Kein Konto hinterlegt"))
+            if let status {
+                settingValue(L10n.tr("Anmeldestatus"), value: status)
+            }
+            settingValue(L10n.tr("Letzte Prüfung"), value: lastCheck ?? L10n.tr("Noch nicht geprüft"))
+            Button(account == nil ? L10n.tr("Anmelden") : L10n.tr("Erneut anmelden")) {
+                asc.openWebAuth()
+            }
+        }
+        .onAppear { asc.loadWebSessionDisplay() }
     }
 
     @ViewBuilder

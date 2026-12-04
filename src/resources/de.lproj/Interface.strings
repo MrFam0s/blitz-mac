@@ -1,4 +1,12 @@
 // Blitz Neo interface translations. {n} tokens are interpolated values.
+"Apple-Account" = "Apple-Account";
+"Kein Konto hinterlegt" = "Kein Konto hinterlegt";
+"Letzte Prüfung" = "Letzte Prüfung";
+"Anmeldestatus" = "Anmeldestatus";
+"Anmeldung bestätigt" = "Anmeldung bestätigt";
+"Anmeldung erforderlich" = "Anmeldung erforderlich";
+"Prüfung nicht möglich" = "Prüfung nicht möglich";
+"Noch nicht geprüft" = "Noch nicht geprüft";
 "Größe" = "Größe";
 "Weitere Plattformen" = "Weitere Plattformen";
 "Größe der App-Einträge" = "Größe der App-Einträge";

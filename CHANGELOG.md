@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.94 (build 116)
+
+- Blitz checks the saved Apple web session at startup and when a chat requests authentication. A verified session for the requested account, provider and capabilities can be reused without interrupting the user.
+- Settings → Integrations shows the Apple account and the last session check. Choose **Sign in again** to open Apple’s sign-in window.
+
 ## 1.0.93 (build 115)
 
 - Release preparation identifies the earlier operation when an uncertain submission blocks a different version or build.

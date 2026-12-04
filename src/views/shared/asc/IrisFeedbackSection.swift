@@ -55,6 +55,9 @@ struct IrisFeedbackSection: View {
             }
 
             switch sessionState {
+            case .unknown where error != nil:
+                Button(L10n.tr("Erneut versuchen"), action: reload)
+                    .buttonStyle(.bordered)
             case .noSession, .unknown:
                 signInCard(
                     icon: "person.badge.key",

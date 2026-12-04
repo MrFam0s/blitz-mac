@@ -191,6 +191,8 @@ struct ContentView: View {
                     await appState.ascManager.ensureTabData(.app)
                 }
             }
+            // Background checks update Settings without presenting Apple sign-in.
+            _ = try? await appState.ascManager.checkSavedWebSession()
         }
         .onChange(of: appState.activeProjectId) { _, newValue in
             projectLoadTask?.cancel()

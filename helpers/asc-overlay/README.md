@@ -60,6 +60,14 @@ HTTP tests use mocked transport and do not write to App Store Connect.
 
 ## Browser session import
 
+`web.session.check` verifies the saved native and active CLI web sessions against
+Apple for the same account and provider. A request can also require Developer
+Portal access. Checking never imports a session. An inconclusive network or
+service response is reported separately from a required sign-in. The native
+session is read from the macOS Keychain without prompting. When the CLI explicitly
+uses its own Keychain backend or needs to fall back to that backend, its
+reader may prompt, so the silent check reports that verification is unavailable.
+
 `web.session.import` validates a portable browser bundle in an isolated cookie jar
 against its exact Apple account and freshly selected public provider ID. The result
 separates ASC and Developer Portal capability from agreement acceptance. A valid

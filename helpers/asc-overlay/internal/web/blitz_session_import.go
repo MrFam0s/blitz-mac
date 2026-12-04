@@ -293,6 +293,18 @@ func withBlitzSessionImportLock(selection backendSelection, key string, fn func(
 }
 
 func validateBlitzSession(ctx context.Context, source persistedSession, expectedProviderID, expectedTeamID string) blitzSessionAssessment {
+	return probeBlitzSession(ctx, source, expectedProviderID, expectedTeamID, blitzForImport)
+}
+
+type blitzProbeScope int
+
+const (
+	blitzASCOnly blitzProbeScope = iota
+	blitzWithDeveloperPortal
+	blitzForImport
+)
+
+func probeBlitzSession(ctx context.Context, source persistedSession, expectedProviderID, expectedTeamID string, scope blitzProbeScope) blitzSessionAssessment {
 	unknown := BlitzSessionEvidence{"unverified", "not_checked"}
 	out := blitzSessionAssessment{receipt: BlitzSessionImportResult{ASC: unknown, DeveloperPortal: unknown}}
 	jar, err := cookiejar.New(nil)
@@ -314,12 +326,15 @@ func validateBlitzSession(ctx context.Context, source persistedSession, expected
 		}
 		return out
 	}
-	if info == nil || strings.TrimSpace(info.User.EmailAddress) == "" ||
-		!strings.EqualFold(strings.TrimSpace(source.UserEmail), strings.TrimSpace(info.User.EmailAddress)) {
+	if info == nil || strings.TrimSpace(info.User.EmailAddress) == "" || info.Provider.ProviderID <= 0 || info.Provider.PublicProviderID == "" {
+		out.receipt.ASC = BlitzSessionEvidence{"unverified", "incomplete_session_response"}
+		return out
+	}
+	if !strings.EqualFold(strings.TrimSpace(source.UserEmail), strings.TrimSpace(info.User.EmailAddress)) {
 		out.receipt.ASC = BlitzSessionEvidence{"invalid", "apple_account_mismatch"}
 		return out
 	}
-	if info.Provider.ProviderID <= 0 || info.Provider.PublicProviderID != expectedProviderID ||
+	if info.Provider.PublicProviderID != expectedProviderID ||
 		(source.ProviderID != 0 && source.ProviderID != info.Provider.ProviderID) {
 		out.receipt.ASC = BlitzSessionEvidence{"invalid", "provider_mismatch"}
 		return out
@@ -328,21 +343,12 @@ func validateBlitzSession(ctx context.Context, source persistedSession, expected
 	applySessionInfo(session, info)
 	out.receipt.ASC = BlitzSessionEvidence{"verified", "exact_account_and_provider_verified"}
 	out.receipt.AppleID, out.receipt.ProviderID = session.UserEmail, session.PublicProviderID
-	portalErr := NewClient(session).BindBlitzReleaseDeveloperTeam(ctx)
-	if portalErr == nil {
-		if (expectedTeamID != "" && session.DeveloperTeamID != expectedTeamID) ||
-			(source.DeveloperTeamID != "" && source.DeveloperTeamID != session.DeveloperTeamID) {
-			out.receipt.DeveloperPortal = BlitzSessionEvidence{"invalid", "developer_team_mismatch"}
-			return out
-		}
-		out.receipt.DeveloperPortal = BlitzSessionEvidence{"verified", "exact_provider_team_verified"}
-		out.receipt.DeveloperTeamID = session.DeveloperTeamID
-	} else {
-		out.receipt.DeveloperPortal = BlitzSessionEvidence{"unverified", "developer_portal_unavailable"}
-		var denied *developerPortalSessionStatusError
-		if errors.As(portalErr, &denied) && (denied.status == http.StatusUnauthorized || denied.status == http.StatusForbidden) {
-			out.receipt.DeveloperPortal = BlitzSessionEvidence{"invalid", "developer_portal_auth_required"}
-		}
+	if scope != blitzASCOnly {
+		probeBlitzDeveloperPortal(ctx, session, source.DeveloperTeamID, expectedTeamID, &out.receipt)
+	}
+	out.session.ProviderID = session.ProviderID
+	if scope != blitzForImport || out.receipt.DeveloperPortal.Reason == "developer_team_mismatch" {
+		return out
 	}
 	// Serialize this isolated jar only. Preserve original path/expiry metadata
 	// and cookies updated by the validation response, never another session.
@@ -372,6 +378,25 @@ func validateBlitzSession(ctx context.Context, source persistedSession, expected
 		out.receipt.CookieCount += len(cookies)
 	}
 	return out
+}
+
+func probeBlitzDeveloperPortal(ctx context.Context, session *AuthSession, storedTeamID, expectedTeamID string, receipt *BlitzSessionImportResult) {
+	portalErr := NewClient(session).BindBlitzReleaseDeveloperTeam(ctx)
+	if portalErr == nil {
+		if (expectedTeamID != "" && session.DeveloperTeamID != expectedTeamID) ||
+			(storedTeamID != "" && storedTeamID != session.DeveloperTeamID) {
+			receipt.DeveloperPortal = BlitzSessionEvidence{"invalid", "developer_team_mismatch"}
+			return
+		}
+		receipt.DeveloperPortal = BlitzSessionEvidence{"verified", "exact_provider_team_verified"}
+		receipt.DeveloperTeamID = session.DeveloperTeamID
+	} else {
+		receipt.DeveloperPortal = BlitzSessionEvidence{"unverified", "developer_portal_unavailable"}
+		var denied *developerPortalSessionStatusError
+		if errors.As(portalErr, &denied) && (denied.status == http.StatusUnauthorized || denied.status == http.StatusForbidden) {
+			receipt.DeveloperPortal = BlitzSessionEvidence{"invalid", "developer_portal_auth_required"}
+		}
+	}
 }
 
 func blitzSameCookieValues(a, b []*http.Cookie) bool {

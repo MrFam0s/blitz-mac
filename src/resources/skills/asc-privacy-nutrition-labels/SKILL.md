@@ -250,7 +250,7 @@ asc web privacy pull --app "APP_ID" --pretty
 If `asc web privacy` commands fail with 401 or session errors, authenticate via the Blitz Neo MCP tool:
 
 ```
-Call the asc_web_auth MCP tool to open the Apple ID login window
+Call asc_web_auth to verify the saved session. Blitz opens Apple sign-in when required.
 ```
 
 Or ask the user to run in their terminal:

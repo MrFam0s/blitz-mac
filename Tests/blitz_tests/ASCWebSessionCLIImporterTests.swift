@@ -186,3 +186,40 @@ private func importFixture() -> IrisSession {
     receipt.developerTeamId = "EXACTTEAM"
     #expect(receipt.satisfies(requireDeveloperPortal: true))
 }
+
+@Test(arguments: ["verified", "signInRequired", "unavailable", "foreign", "unverifiedPortal", "oldHelper"])
+func webSessionCheckDistinguishesLiveEvidenceFromExpiryAndUnavailable(_ state: String) async throws {
+    let importer = ASCWebSessionCLIImporter(helperPath: "/test/ascd") { _, _, _, directory in
+        let request = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("request.json"))) as? [String: Any])
+        #expect(request["method"] as? String == "web.session.check")
+        let params = try #require(request["params"] as? [String: Any])
+        #expect(params["expectedProviderId"] as? String == "provider-test")
+        #expect(params["expectedNumericProviderId"] as? Int == 123)
+        #expect(params["requireDeveloperPortal"] as? Bool == true)
+        let bundle = try #require(params["bundle"] as? [String: Any])
+        let cookies = try #require(bundle["cookies"] as? [[String: Any]])
+        #expect(cookies.compactMap { $0["url"] as? String } == ["https://appstoreconnect.apple.com/"])
+        let id = try #require(request["id"] as? String)
+        if state == "oldHelper" {
+            return (0, try JSONSerialization.data(withJSONObject: ["id": id, "error": ["code": -32601, "message": "unknown method"]]))
+        }
+        let evidence: [String: Any] = ["outcome": "existingVerified", "reason": "verified",
+            "appleId": state == "foreign" ? "other@example.com" : "test@example.com", "providerId": "provider-test",
+            "developerTeamId": "TEAM", "asc": ["status": "verified", "reason": "asc_confirmed"],
+            "developerPortal": ["status": state == "unverifiedPortal" ? "unverified" : "verified", "reason": "portal_check"]]
+        let result: [String: Any] = ["state": ["foreign", "unverifiedPortal"].contains(state) ? "verified" : state,
+            "evidence": evidence]
+        return (0, try JSONSerialization.data(withJSONObject: ["id": id, "result": result]))
+    }
+    switch state {
+    case "signInRequired":
+        #expect(try await importer.checkSession(importFixture(), requireDeveloperPortal: true) == nil)
+    case "verified":
+        let receipt = try await importer.checkSession(importFixture(), requireDeveloperPortal: true)
+        #expect(receipt?.satisfies(requireDeveloperPortal: true) == true)
+    default:
+        await #expect(throws: ASCWebAuthenticationError.self) {
+            try await importer.checkSession(importFixture(), requireDeveloperPortal: true)
+        }
+    }
+}

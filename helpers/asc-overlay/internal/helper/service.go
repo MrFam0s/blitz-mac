@@ -71,7 +71,7 @@ func (s *Service) Handle(ctx context.Context, request Request) Response {
 		return Response{
 			ID: request.ID,
 			Result: PingResult{
-				Capabilities:    []string{"release.chinaCompliance", "store.chinaForms"},
+				Capabilities:    []string{"release.chinaCompliance", "store.chinaForms", "web.session.check"},
 				ProtocolVersion: ProtocolVersion,
 				Version:         s.version,
 				SessionOpen:     s.hasSession(),
@@ -129,6 +129,16 @@ func (s *Service) Handle(ctx context.Context, request Request) Response {
 		if err != nil {
 			// The form handler returns fixed messages without document data or session details.
 			return newErrorResponse(request.ID, CodeInternalError, err.Error(), nil)
+		}
+		return Response{ID: request.ID, Result: result}
+	case "web.session.check":
+		var params webcore.BlitzSessionCheckParams
+		if len(request.Params) > webcore.MaxSessionBundleSize+4096 || decodeParams(request.Params, &params) != nil {
+			return newErrorResponse(request.ID, CodeInvalidRequest, "invalid web.session.check params", nil)
+		}
+		result, err := webcore.CheckBlitzSession(ctx, params)
+		if err != nil {
+			return newErrorResponse(request.ID, CodeInvalidRequest, "web session check unavailable", nil)
 		}
 		return Response{ID: request.ID, Result: result}
 	case "web.session.import":

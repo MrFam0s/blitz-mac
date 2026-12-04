@@ -147,7 +147,7 @@ struct ProjectAgentConfigService {
 
         The `blitz-macos` MCP server is connected. Key tools for ASC setup:
 
-        - `asc_web_auth` — Opens the Apple ID login window in Blitz Neo to authenticate a web session.
+        - `asc_web_auth` — Verifies the saved Apple web session and opens Apple sign-in when required.
           Call this first if you get a 401 from iris APIs or if no web session exists.
         - `asc_set_credentials` — Pre-fills the ASC credential form in Blitz Neo with issuer ID
           and a path to the .p8 private key file. `keyId` is optional and can be derived from an

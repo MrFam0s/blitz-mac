@@ -17,7 +17,7 @@ Use this skill to create a new App Store Connect API Key with Admin permissions 
 
 ## Preconditions
 
-- Web session file available at `~/.blitz/asc-agent/web-session.json`. If no session exists or it has expired (401), call the `asc_web_auth` MCP tool first — this opens the Apple ID login window in Blitz Neo and captures the session automatically.
+- Web session file available at `~/.blitz/asc-agent/web-session.json`. If no session exists or it has expired (401), call the `asc_web_auth` MCP tool first — Blitz verifies the saved session and opens Apple sign-in when required.
 - The authenticated Apple ID must have Account Holder or Admin role.
 
 ## Workflow
@@ -30,7 +30,7 @@ Before anything else, check if a web session file already exists:
 test -f ~/.blitz/asc-agent/web-session.json && echo "SESSION_EXISTS" || echo "NO_SESSION"
 ```
 
-- If `NO_SESSION`: call the `asc_web_auth` MCP tool first to open the Apple ID login window in Blitz Neo. Wait for it to complete before proceeding.
+- If `NO_SESSION`: call the `asc_web_auth` MCP tool in Blitz Neo. Wait for it to complete before proceeding.
 - If `SESSION_EXISTS`: proceed to the next step.
 
 ### 2. Ask the user for a key name
@@ -194,7 +194,7 @@ After the script runs, report:
 ## Common Errors
 
 ### 401 Not Authorized
-The web session has expired or doesn't exist. Call the `asc_web_auth` MCP tool — this opens the Apple ID login window in Blitz Neo and refreshes `~/.blitz/asc-agent/web-session.json` automatically. Then retry the key creation script.
+The web session has expired or doesn't exist. Call the `asc_web_auth` MCP tool — Blitz verifies the session, requests Apple sign-in when required and refreshes its local session file. Then retry the key creation script.
 
 ### Script fails after "Created API key" (or crashes with no output)
 The key may already exist in ASC. Do NOT re-run the script, which creates a duplicate. List keys

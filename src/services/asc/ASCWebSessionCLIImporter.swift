@@ -18,7 +18,7 @@ struct ASCWebSessionImportEvidence: Codable, Equatable, Sendable {
     let developerPortal: Capability
 
     var acceptsASC: Bool {
-        ["imported", "existingPreserved"].contains(outcome) && asc.status == .verified
+        ["imported", "existingPreserved", "existingVerified"].contains(outcome) && asc.status == .verified
             && !appleId.isEmpty && !providerId.isEmpty
     }
 
@@ -65,14 +65,59 @@ struct ASCWebSessionCLIImporter {
 
     @discardableResult
     func importSession(_ session: IrisSession) async throws -> ASCWebSessionImportEvidence {
+        let receipt: ASCWebSessionImportEvidence = try await request(session, method: "web.session.import")
+        guard ["imported", "existingPreserved"].contains(receipt.outcome), receipt.acceptsASC else { throw ImportError.rejected }
+        guard matchesIdentity(receipt, session) else { throw ImportError.identityChanged }
+        return receipt
+    }
+
+    /// nil means a missing, expired or different session. Transport, cache or
+    /// helper failures leave the authentication state unknown and are thrown.
+    func checkSession(_ session: IrisSession, requireDeveloperPortal: Bool) async throws -> ASCWebSessionImportEvidence? {
+        var parameters: [String: Any] = ["requireDeveloperPortal": requireDeveloperPortal]
+        if let numericID = session.providerId { parameters["expectedNumericProviderId"] = numericID }
+        if requireDeveloperPortal, session.hasVerifiedImport(requireDeveloperPortal: true),
+           let team = session.importEvidence?.developerTeamId {
+            parameters["expectedDeveloperTeamId"] = team
+        }
+        let result: CheckResult
+        do {
+            result = try await request(session, method: "web.session.check", parameters: parameters)
+        } catch ImportError.invalidSession {
+            return nil
+        } catch ImportError.rejected {
+            throw ASCWebAuthenticationError.transport
+        }
+        if result.state == "signInRequired" { return nil }
+        guard result.state == "verified", let receipt = result.evidence, receipt.outcome == "existingVerified",
+              receipt.satisfies(requireDeveloperPortal: requireDeveloperPortal), matchesIdentity(receipt, session) else {
+            throw ASCWebAuthenticationError.transport
+        }
+        return receipt
+    }
+
+    private func matchesIdentity(_ receipt: ASCWebSessionImportEvidence, _ session: IrisSession) -> Bool {
+        receipt.appleId.caseInsensitiveCompare(session.email?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == .orderedSame
+            && receipt.providerId == session.publicProviderId?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private struct CheckResult: Decodable {
+        let state: String
+        let evidence: ASCWebSessionImportEvidence?
+    }
+
+    private func request<Result: Decodable>(_ session: IrisSession, method: String,
+                                            parameters: [String: Any] = [:]) async throws -> Result {
         try Task.checkCancellation()
         guard let helperPath else { throw ImportError.helperUnavailable }
-        let bundle = try Self.bundleData(for: session)
+        let bundle = try Self.bundleData(for: session, ascOnly: method == "web.session.check")
         guard let providerID = session.publicProviderId?.trimmingCharacters(in: .whitespacesAndNewlines),
               !providerID.isEmpty else { throw ImportError.invalidSession }
+        var params = parameters
+        params["bundle"] = try JSONSerialization.jsonObject(with: bundle)
+        params["expectedProviderId"] = providerID
         let requestID = UUID().uuidString
-        let request = try JSONSerialization.data(withJSONObject: ["id": requestID, "method": "web.session.import",
-            "params": ["bundle": try JSONSerialization.jsonObject(with: bundle), "expectedProviderId": providerID]]) + Data([0x0a])
+        let request = try JSONSerialization.data(withJSONObject: ["id": requestID, "method": method, "params": params]) + Data([0x0a])
         let directory = temporaryDirectory.appendingPathComponent("blitz-web-auth-\(UUID().uuidString)", isDirectory: true)
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: false,
@@ -88,19 +133,17 @@ struct ASCWebSessionCLIImporter {
         let (exitCode, output) = try await runner(helperPath, [], env, directory)
         try Task.checkCancellation()
         guard exitCode == 0,
-              let response = try? JSONDecoder().decode(Response.self, from: output), response.id == requestID,
-              let receipt = response.result, receipt.acceptsASC else { throw ImportError.rejected }
-        guard receipt.appleId.caseInsensitiveCompare(session.email?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == .orderedSame,
-              receipt.providerId == providerID else { throw ImportError.identityChanged }
+              let response = try? JSONDecoder().decode(Response<Result>.self, from: output), response.id == requestID,
+              let receipt = response.result else { throw ImportError.rejected }
         return receipt
     }
 
-    private struct Response: Decodable {
+    private struct Response<Result: Decodable>: Decodable {
         let id: String?
-        let result: ASCWebSessionImportEvidence?
+        let result: Result?
     }
 
-    static func bundleData(for session: IrisSession) throws -> Data {
+    static func bundleData(for session: IrisSession, ascOnly: Bool = false) throws -> Data {
         guard let email = session.email?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty else {
             throw ImportError.invalidSession
         }
@@ -110,7 +153,10 @@ struct ASCWebSessionCLIImporter {
         let store = try decoder.decode(ASCWebSessionStore.self, from: data)
         guard let key = store.lastKey, let saved = store.sessions[key] else { throw ImportError.invalidSession }
         let formatter = ISO8601DateFormatter()
-        let cookies: [[String: Any]] = saved.cookies.keys.sorted().flatMap { origin in
+        // The silent native probe only contacts App Store Connect. Portal
+        // access, when needed, is checked using the selected CLI session.
+        let origins = ascOnly ? ["https://appstoreconnect.apple.com/"] : saved.cookies.keys.sorted()
+        let cookies: [[String: Any]] = origins.flatMap { origin in
             var seen = Set<String>()
             // ASC portable bundles accept only host-scoped cookies. A browser
             // .apple.com cookie is already assigned to each permitted origin by

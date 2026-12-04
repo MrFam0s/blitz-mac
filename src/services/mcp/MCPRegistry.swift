@@ -426,7 +426,7 @@ enum MCPRegistry {
 
         tools.append(tool(
             name: "asc_web_auth",
-            description: "Open the Apple ID login window in Blitz Neo. Validates App Store Connect and preserves an existing valid CLI session instead of blindly overwriting it. Developer Portal capability is reported separately; request it only when needed. Requires user interaction (Apple ID + 2FA). Success renews authentication only; it does not confirm a Store write or authorize repeating a POST. For app-creation account_verification/401 with creationAttempted=false, keep the original operation, compare its complete appCreationSetup state after login, and follow the skill's guarded --resume-after-auth continuation.",
+            description: "Verify the saved Apple web session for App Store Connect and reuse it when valid. Blitz opens Apple sign-in only when a new session is required. Request Developer Portal verification only when needed. An inconclusive check can be retried. Success renews authentication only; it does not confirm a Store write or authorize repeating a POST. For app-creation account_verification/401 with creationAttempted=false, keep the original operation, compare its complete appCreationSetup state after login, and follow the skill's guarded --resume-after-auth continuation.",
             properties: ["requireDeveloperPortal": ["type": "boolean", "description": "Default false. Set true for a diagnosed Developer Portal session problem, such as an unverified program-license check. A successful login does not mean agreements are active; rerun the original read-only readiness check."]],
             required: []
         ))

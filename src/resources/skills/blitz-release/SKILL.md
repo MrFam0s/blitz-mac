@@ -91,7 +91,9 @@ The installed `asc` CLI shares Blitz's implementation and authentication. Read i
 current `--help`. Pass explicit app, platform, version and build identifiers instead
 of relying on defaults such as the newest version/build. Do not create another ASC
 installation or export keys/session cookies. Renew required web authentication
-through Blitz; a successful login is not evidence that a Store write succeeded.
+with `asc_web_auth`. Blitz checks the saved session and opens Apple sign-in when required.
+If Apple is unreachable, retry the read-only check once connectivity returns. A
+successful check or login does not confirm a Store write.
 Keep a working CLI session. Do not routinely log out or repeat browser login.
 App Store Connect and Developer Portal authentication are separate capabilities:
 for a diagnosed Portal authentication gap use `asc_web_auth` with

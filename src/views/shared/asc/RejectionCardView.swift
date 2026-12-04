@@ -214,8 +214,11 @@ struct RejectionCardView<Footer: View>: View {
                 appStoreURL: asc.app.flatMap {
                     URL(string: "https://appstoreconnect.apple.com/apps/\($0.id)/distribution/reviewsubmissions")
                 },
-                reload: { Task { await asc.fetchRejectionFeedback(force: true) } },
-                signIn: { asc.showAppleIDLogin = true }
+                reload: {
+                    if asc.irisSessionState == .unknown { asc.loadIrisSession() }
+                    Task { await asc.fetchRejectionFeedback(force: true) }
+                },
+                signIn: { asc.openWebAuth() }
             )
         }
     }

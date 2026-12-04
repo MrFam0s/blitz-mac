@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Security
 
 private let irisFetchCooldown: TimeInterval = 30
@@ -221,96 +222,36 @@ extension ASCManager {
     }
 
     func loadIrisSession() {
-        irisLog("ASCManager.loadIrisSession: starting")
-        guard let loaded = IrisSession.load() else {
-            irisLog("ASCManager.loadIrisSession: no session file found")
-            irisSessionState = .noSession
+        do {
+            // Merely opening Overview must not prompt to unlock saved credentials.
+            guard let loaded = try webSessionAccess.load() else {
+                irisSessionState = .noSession
+                irisSession = nil
+                irisService = nil
+                irisFeedbackError = nil
+                return
+            }
+            irisSession = loaded
+            irisService = IrisService(session: loaded)
+            irisSessionState = .valid
+            irisFeedbackError = nil
+        } catch {
+            // A locked or unavailable Keychain cannot establish that the account signed out.
+            irisSessionState = .unknown
             irisSession = nil
             irisService = nil
-            return
-        }
-        // No time-based expiry — we trust the session until a 401 proves otherwise
-        irisLog("ASCManager.loadIrisSession: loaded session with \(loaded.cookies.count) cookies, capturedAt=\(loaded.capturedAt)")
-        // Reusing the native session must never overwrite the canonical ASC CLI
-        // session (or its Developer Portal cookies) from an older Keychain copy.
-        irisSession = loaded
-        irisService = IrisService(session: loaded)
-        irisSessionState = .valid
-        irisLog("ASCManager.loadIrisSession: session valid, irisService created")
-    }
-
-    func openWebAuth(requireDeveloperPortal: Bool = false) {
-        webAuthRequiresDeveloperPortal = requireDeveloperPortal
-        irisFeedbackError = nil
-        showAppleIDLogin = true
-    }
-
-    func requestWebAuthForMCP(requireDeveloperPortal: Bool = false) async -> IrisSession? {
-        pendingWebAuthContinuation?.resume(returning: nil)
-        openWebAuth(requireDeveloperPortal: requireDeveloperPortal)
-        return await withCheckedContinuation { continuation in
-            pendingWebAuthContinuation = continuation
-        }
-    }
-
-    func cancelPendingWebAuth() {
-        showAppleIDLogin = false
-        webAuthRequiresDeveloperPortal = false
-        pendingWebAuthContinuation?.resume(returning: nil)
-        pendingWebAuthContinuation = nil
-    }
-
-    func setIrisSession(_ session: IrisSession) {
-        guard session.hasVerifiedImport(requireDeveloperPortal: webAuthRequiresDeveloperPortal) else {
-            irisFeedbackError = L10n.tr("Die angeforderte Apple-Sitzung wurde noch nicht eindeutig bestätigt.")
-            pendingWebAuthContinuation?.resume(returning: nil)
-            pendingWebAuthContinuation = nil
-            return
-        }
-        irisLog("ASCManager.setIrisSession: \(session.cookies.count) cookies")
-        do {
-            try session.save()
-            irisLog("ASCManager.setIrisSession: saved to native keychain")
-        } catch {
-            irisLog("ASCManager.setIrisSession: save FAILED: \(error)")
-            irisFeedbackError = L10n.tr("Sitzung konnte nicht gespeichert werden: \(error.localizedDescription)")
-            showAppleIDLogin = false
-            pendingWebAuthContinuation?.resume(returning: nil)
-            pendingWebAuthContinuation = nil
-            return
-        }
-
-        // Export this fresh native ASC session for the bundled legacy scripts.
-        // The independently verified canonical CLI session belongs to the helper.
-        // If that write fails during an MCP-triggered login, keep the native session
-        // but fail the MCP request instead of reporting a false success.
-        do {
-            try Self.exportNativeWebSession(session)
-        } catch {
-            irisLog("ASCManager.setIrisSession: asc-web-session save FAILED: \(error)")
-            irisFeedbackError = L10n.tr("ASC-Websitzung konnte nicht gespeichert werden: \(error.localizedDescription)")
-            if let continuation = pendingWebAuthContinuation {
-                pendingWebAuthContinuation = nil
-                continuation.resume(returning: nil)
-            }
-        }
-
-        irisSession = session
-        irisService = IrisService(session: session)
-        irisSessionState = .valid
-        irisLog("ASCManager.setIrisSession: state set to .valid")
-        showAppleIDLogin = false
-
-        // Notify MCP tool if it triggered this login
-        if let continuation = pendingWebAuthContinuation {
-            pendingWebAuthContinuation = nil
-            continuation.resume(returning: session)
+            irisFeedbackError = error.localizedDescription
         }
     }
 
     func clearIrisSession() {
         irisLog("ASCManager.clearIrisSession")
         let currentSession = irisSession
+        cancelPendingWebAuth()
+        webSessionAccount = nil
+        webSessionLastCheckedAt = nil
+        webSessionCheckStatus = .unchecked
+        webSessionAccess.defaults.removeObject(forKey: ASCWebSessionVerification.defaultsKey)
         IrisSession.delete()
         Self.removeNativeWebSessionExport(email: currentSession?.email)
         irisSession = nil
@@ -413,18 +354,25 @@ struct IrisSession: Codable, Sendable {
     private static let keychainService = "dev.blitz.iris-session"
     private static let keychainAccount = "iris-cookies"
 
-    static func load() -> IrisSession? {
+    /// An automatic check must never open a Keychain access dialog.
+    static func loadFromKeychain() throws -> IrisSession? {
+        let context = LAContext()
+        context.interactionNotAllowed = true
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
             kSecAttrAccount as String: keychainAccount,
             kSecReturnData as String: true,
+            kSecUseAuthenticationContext as String: context,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return try? JSONDecoder().decode(IrisSession.self, from: data)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        return try JSONDecoder().decode(IrisSession.self, from: data)
     }
 
     func save() throws {

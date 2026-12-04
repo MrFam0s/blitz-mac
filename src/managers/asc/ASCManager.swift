@@ -99,7 +99,14 @@ final class ASCManager {
     var irisFeedbackError: String?
     var showAppleIDLogin = false
     var webAuthRequiresDeveloperPortal = false
-    var pendingWebAuthContinuation: CheckedContinuation<IrisSession?, Never>?
+    var webSessionAccount: String?
+    var webSessionLastCheckedAt: Date?
+    var webSessionCheckStatus: ASCWebSessionVerification.Status = .unchecked
+    @ObservationIgnored var webAuthDialogTarget: ASCTabReadTarget?
+    @ObservationIgnored var webSessionAccess = ASCWebSessionAccess()
+    @ObservationIgnored var webAuthRevision = UUID()
+    @ObservationIgnored var pendingWebAuthRequest: UUID?
+    @ObservationIgnored var pendingWebAuthContinuation: CheckedContinuation<IrisSession?, Error>?
     var irisFetchTasksByAppId: [String: Task<Void, Never>] = [:]
     var irisFetchRequestIDsByAppId: [String: UUID] = [:]
     var irisLastFetchedAtByAppId: [String: Date] = [:]

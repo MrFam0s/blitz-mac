@@ -80,6 +80,7 @@ enum ASCWebAuthentication {
     ) -> String {
         guard isAppStoreConnectURL(url), let host = url.host else { return "" }
         let requestPath = url.path.isEmpty ? "/" : url.path
+        var selected = Set<String>()
         return cookies.filter { cookie in
             let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
             let path = cookie.path.isEmpty ? "/" : cookie.path
@@ -90,6 +91,10 @@ enum ASCWebAuthentication {
                 && !cookie.name.isEmpty && !cookie.name.contains(where: { $0.isWhitespace || $0 == ";" || $0 == "=" })
                 && !cookie.value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f || $0 == ";" })
         }
+        // The helper narrows browser cookies to this origin, retaining the most specific
+        // domain for each name and path. Send the same value in native Iris requests.
+        .sorted { $0.domain.count > $1.domain.count }
+        .filter { selected.insert($0.name + "\n" + ($0.path.isEmpty ? "/" : $0.path)).inserted }
         .sorted { $0.path.count > $1.path.count }
         .map { cookie in
             let value = cookie.value

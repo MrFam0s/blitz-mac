@@ -50,6 +50,21 @@ import Testing
     #expect(ASCWebAuthentication.cookieHeader(from: cookies, for: URL(string: "https://example.org")!).isEmpty)
 }
 
+@Test func nativeASCRequestUsesSameCookieAsSilentCheckForEachNameAndPath() throws {
+    let session = IrisSession(cookies: [
+        .init(name: "myacinfo", value: "broad", domain: ".apple.com", path: "/"),
+        .init(name: "myacinfo", value: "scoped", domain: "appstoreconnect.apple.com", path: "/"),
+        .init(name: "myacinfo", value: "path", domain: ".apple.com", path: "/olympus")
+    ], email: "fixture@example.test", capturedAt: Date())
+    let data = try ASCWebSessionCLIImporter.bundleData(for: session, ascOnly: true)
+    let obj = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let checked = try #require(obj["cookies"] as? [[String: Any]])
+    let pairs = checked.sorted { ($0["path"] as? String ?? "").count > ($1["path"] as? String ?? "").count }
+        .compactMap { $0["value"] as? String }.map { "myacinfo=" + $0 }
+    #expect(pairs == ["myacinfo=path", "myacinfo=scoped"])
+    #expect(ASCWebAuthentication.cookieHeader(from: session.cookies) == pairs.joined(separator: "; "))
+}
+
 @Test func webAuthenticationDoesNotAcceptLateOrParallelCapture() throws {
     var gate = ASCWebCaptureGate()
     let firstAttempt = gate.begin()

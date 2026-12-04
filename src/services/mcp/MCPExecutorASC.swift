@@ -1069,24 +1069,17 @@ extension MCPExecutor {
             throw MCPServerService.MCPError.invalidToolArgs
         }
         let requireDeveloperPortal = arguments["requireDeveloperPortal"] as? Bool ?? false
-        await MainActor.run {
-            NSApp.activate(ignoringOtherApps: true)
-        }
-
-        guard let session = await appState.ascManager.requestWebAuthForMCP(requireDeveloperPortal: requireDeveloperPortal) else {
-            let authError = await MainActor.run { appState.ascManager.irisFeedbackError }
-            if let authError, !authError.isEmpty {
-                return mcpJSON([
-                    "success": false,
-                    "cancelled": false,
-                    "message": authError
-                ])
+        let session: IrisSession
+        do {
+            guard let verified = try await appState.ascManager.requestWebAuthForMCP(requireDeveloperPortal: requireDeveloperPortal) else {
+                throw CancellationError()
             }
-            return mcpJSON([
-                "success": false,
-                "cancelled": true,
-                "message": "Web authentication was cancelled before a session was captured."
-            ])
+            session = verified
+        } catch is CancellationError {
+            return mcpJSON(["success": false, "cancelled": true,
+                            "message": "Web authentication was cancelled before a session was confirmed."])
+        } catch {
+            return mcpJSON(["success": false, "cancelled": false, "message": error.localizedDescription])
         }
 
         let email = session.email ?? "unknown"
