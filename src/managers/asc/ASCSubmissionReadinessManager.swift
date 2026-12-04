@@ -70,10 +70,10 @@ extension ASCManager {
     }
 
     var submissionReadiness: SubmissionReadiness {
-        submissionReadiness(for: selectedVersionBuild)
+        submissionReadiness(for: selectedVersionBuild, checkingAttachment: true)
     }
 
-    func submissionReadiness(for build: ASCBuild?) -> SubmissionReadiness {
+    func submissionReadiness(for build: ASCBuild?, checkingAttachment: Bool = false) -> SubmissionReadiness {
         let localization = primaryVersionLocalization()
         let appInfoLocalization = primaryAppInfoLocalization()
         let review = reviewDetail
@@ -158,12 +158,15 @@ extension ASCManager {
             if families == nil && phone == nil && pad == nil {
                 fields.append(readinessField(label: "Screenshots", value: nil))
             }
-            let familyHint = "App Store Connect does not report UIDeviceFamily. Check the selected build's IPA to determine which device screenshots are required."
+            func deviceScreenshotField(_ label: String, family: Int, value: String?) -> SubmissionReadiness.FieldStatus {
+                let unverified = families == nil && (value == nil || overviewFailedFields.contains(label))
+                return readinessField(label: label, value: value, required: families?.contains(family) == true,
+                                      unverified: unverified, hint: unverified
+                                          ? "App Store Connect does not report UIDeviceFamily. Check the selected build's IPA to determine which device screenshots are required."
+                                          : nil)
+            }
             if families?.contains(1) != false {
-                fields.append(readinessField(label: "iPhone Screenshots", value: phone,
-                                             required: families?.contains(1) == true,
-                                             unverified: families == nil && phone == nil,
-                                             hint: families == nil && phone == nil ? familyHint : nil))
+                fields.append(deviceScreenshotField("iPhone Screenshots", family: 1, value: phone))
                 fields.append(readinessField(
                     label: "iPhone Duo Screenshots", value: screenshotValue(for: [.iPhoneDuo]),
                     required: false,
@@ -171,20 +174,21 @@ extension ASCManager {
                 ))
             }
             if families?.contains(2) != false {
-                fields.append(readinessField(label: "iPad Screenshots", value: pad,
-                                             required: families?.contains(2) == true,
-                                             unverified: families == nil && pad == nil,
-                                             hint: families == nil && pad == nil ? familyHint : nil))
+                fields.append(deviceScreenshotField("iPad Screenshots", family: 2, value: pad))
             }
         }
 
-        fields.append(contentsOf: [
-            readinessField(label: "Privacy Nutrition Labels",
-                           value: privacyPublished == true ? "Published" : nil,
-                           unverified: privacyPublished == nil,
-                           actionUrl: privacyUrl),
-            readinessField(label: "Build", value: selectedVersionBuild?.attributes.version),
-        ])
+        fields.append(readinessField(label: "Privacy Nutrition Labels",
+                                     value: privacyPublished == true ? "Published" : nil,
+                                     unverified: privacyPublished == nil,
+                                     actionUrl: privacyUrl))
+        // The overview depends on the attachment lookup. The picker and the
+        // final check independently verify their build, which may be a different one.
+        if let build, !checkingAttachment {
+            fields.append(.init(label: "Build", value: build.attributes.version))
+        } else {
+            fields.append(readinessField(label: "Build", value: build?.attributes.version))
+        }
 
         let productField = "In-App Purchases & Subscriptions"
         if overviewReadinessLoadingFields.contains(productField) || overviewFailedFields.contains(productField) {

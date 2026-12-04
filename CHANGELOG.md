@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.95 (build 117)
+
+- The overview, submission dialog and final submission check use the same screenshot requirements for the build being checked. If iPad support is unknown and no delivered iPad screenshot is available, all three treat the requirement as unverified. A verified iPhone-only build needs no iPad screenshots.
+
 ## 1.0.94 (build 116)
 
 - Blitz checks the saved Apple web session at startup and when a chat requests authentication. A verified session for the requested account, provider and capabilities can be reused without interrupting the user.

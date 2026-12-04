@@ -24,14 +24,3 @@ struct ASCReleaseOperationTarget: Equatable {
         guard !Task.isCancelled, matches(manager) else { throw CancellationError() }
     }
 }
-
-extension SubmissionReadiness {
-    /// Selecting a verified build satisfies only the build row; every other
-    /// required field must still have a freshly checked value.
-    func isComplete(selectingBuild build: ASCBuild?) -> Bool {
-        fields.filter(\.required).allSatisfy { field in
-            if field.label == "Build", build != nil { return true }
-            return field.hasCheckedValue && !(field.value ?? "").isEmpty
-        }
-    }
-}

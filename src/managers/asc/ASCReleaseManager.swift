@@ -502,7 +502,7 @@ extension ASCManager {
             if serviceOverride == nil {
                 await syncOverviewSubmissionReadiness(forceRefresh: true)
                 try target.check(self)
-                guard submissionReadiness(for: build).isComplete(selectingBuild: build) else {
+                guard submissionReadiness(for: build).isComplete else {
                     throw ASCError.notFound(L10n.tr("Erforderliche Angaben fehlen oder konnten nicht frisch geprüft werden."))
                 }
                 let progress = ASCReviewProgress(asc: self, version: selectedVersion)

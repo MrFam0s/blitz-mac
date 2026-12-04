@@ -32,6 +32,7 @@ struct SubmitPreviewSheet: View {
     private var selectedBuild: ASCBuild? { validBuilds.first { $0.id == selectedBuildId } }
 
     var body: some View {
+        let readiness = asc.submissionReadiness(for: selectedBuild)
         VStack(alignment: .leading, spacing: BlitzLayout.sectionSpacing) {
             BlitzSetupHeader(L10n.tr("Einreichung prüfen"), subtitle: L10n.tr("Prüfe die ausgewählte Version, den Build und die Veröffentlichungsart vor dem Absenden an Apple."))
 
@@ -127,7 +128,7 @@ struct SubmitPreviewSheet: View {
                             Text(L10n.tr("Die Veröffentlichungsart ist unbekannt oder geplant. Bitte in App Store Connect „Manuell“ oder „Nach Freigabe automatisch“ wählen und diese Vorschau neu öffnen."))
                                 .font(.callout).foregroundStyle(.orange)
                         }
-                        submittableContent
+                        submittableContent(readiness)
                     } else {
                         nonSubmittableContent
                     }
@@ -164,7 +165,7 @@ struct SubmitPreviewSheet: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isCheckingReadiness || asc.isSubmitting || !asc.submissionReadiness(for: selectedBuild).isComplete(selectingBuild: selectedBuild) || selectedBuild == nil
+                    .disabled(isCheckingReadiness || asc.isSubmitting || !readiness.isComplete || selectedBuild == nil
                               || expectedReleaseMode.flatMap(ReleaseWorkflowMode.init(rawValue:)) == nil
                               || (reviewProgress.isRecovery && reviewProgress.submissionID == nil)
                               || (reviewProgress.requiresResolution && !confirmedIssuesResolved)
@@ -250,11 +251,8 @@ struct SubmitPreviewSheet: View {
     // MARK: - Submittable Content
 
     @ViewBuilder
-    private var submittableContent: some View {
-        let readiness = SubmissionReadiness(fields: asc.submissionReadiness(for: selectedBuild).fields.filter {
-            selectedBuild == nil || $0.label != "Build"
-        })
-        if readiness.fields.contains(where: { $0.required && $0.loadFailed }) {
+    private func submittableContent(_ readiness: SubmissionReadiness) -> some View {
+        if readiness.fields.contains(where: { $0.loadFailed && ($0.required || $0.unverified) }) {
             Label(L10n.tr("Einige Pflichtangaben konnten nicht geprüft werden. Aktualisiere die Übersicht vor der Einreichung."),
                   systemImage: "exclamationmark.triangle")
                 .font(.callout).foregroundStyle(.orange)
@@ -266,6 +264,7 @@ struct SubmitPreviewSheet: View {
                 ForEach(unverified) { field in
                     Label(BlitzDisplayText.fieldLabel(field.label), systemImage: "questionmark.circle")
                         .font(.callout)
+                        .help(BlitzDisplayText.readinessHint(field: field.label) ?? BlitzDisplayText.fieldLabel(field.label))
                 }
             }
             .foregroundStyle(.secondary)

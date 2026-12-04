@@ -361,6 +361,115 @@ import ImageIO
     #expect(!manager.submissionReadiness(for: phone).fields.contains { $0.label == "iPad Screenshots" })
     #expect(manager.submissionReadiness(for: phone).missingRequired.contains { $0.label == "iPhone Screenshots" })
     #expect(manager.submissionReadiness(for: nil).fields.first { $0.label == "iPad Screenshots" }?.unverified == true)
+    #expect(manager.submissionReadiness.fields.first { $0.label == "Build" }?.value == "31")
+    #expect(manager.submissionReadiness(for: phone).fields.first { $0.label == "Build" }?.value == "32")
+    #expect(manager.submissionReadiness(for: nil).missingRequired.contains { $0.label == "Build" })
+    manager.overviewFailedFields.insert("Build")
+    #expect(manager.submissionReadiness.fields.first { $0.label == "Build" }?.hasCheckedValue == false)
+    #expect(manager.submissionReadiness(for: phone).fields.first { $0.label == "Build" }?.hasCheckedValue == true)
+}
+
+private let deviceCheckAppJSON = #"{"id":"app","attributes":{"bundleId":"org.example.DeviceCheck","name":"Example","primaryLocale":"en-US","contentRightsDeclaration":"DOES_NOT_USE_THIRD_PARTY_CONTENT"}}"#
+private let deviceCheckVersionJSON = #"{"id":"draft","attributes":{"versionString":"1.0","appStoreState":"PREPARE_FOR_SUBMISSION","platform":"IOS","copyright":"Example"}}"#
+
+@MainActor
+private func deviceCheckManager() throws -> ASCManager {
+    let manager = ASCManager()
+    let decoder = JSONDecoder()
+    manager.app = try decoder.decode(ASCApp.self, from: Data(deviceCheckAppJSON.utf8))
+    manager.appStoreVersions = [try decoder.decode(ASCAppStoreVersion.self, from: Data(deviceCheckVersionJSON.utf8))]
+    manager.releasePlatform = .iOS
+    manager.selectedVersionId = "draft"
+    manager.selectedVersionBuild = try decoder.decode(ASCBuild.self, from: Data(#"{"id":"build","attributes":{"version":"7"}}"#.utf8))
+    manager.localizations = [makeLocalization(id: "locale", locale: "en-US", title: "Example", description: "Description",
+                                             keywords: "word", supportUrl: "https://example.test/support")]
+    manager.appInfoLocalization = makeAppInfoLocalization(id: "info-locale", locale: "en-US", privacyPolicyUrl: "https://example.test/privacy")
+    manager.appInfo = .init(id: "info", attributes: nil, relationships: .init(primaryCategory: .init(data: .init(id: "GAMES"))))
+    var answers = ASCAgeRatingDeclaration.Attributes()
+    for (_, path) in ASCAgeRatingDeclaration.Attributes.booleanFields { answers[keyPath: path] = false }
+    for (_, path) in ASCAgeRatingDeclaration.Attributes.frequencyFields { answers[keyPath: path] = "NONE" }
+    manager.ageRatingDeclaration = .init(id: "age", attributes: answers)
+    manager.monetizationStatus = "Configured"
+    manager.localAppIconStatus = "Configured"
+    manager.privacyPublished = true
+    manager.reviewDetail = .init(id: "review", attributes: .init(contactFirstName: "Jo", contactLastName: "Example",
+        contactPhone: "12345", contactEmail: "review@example.test"))
+    return manager
+}
+
+@MainActor
+private func setDeviceCheckScreenshots(_ manager: ASCManager, iPadState: String?) {
+    let phone = makeScreenshotSet(id: "phone", displayType: ScreenshotDeviceType.iPhone.rawValue, count: 1)
+    let pad = makeScreenshotSet(id: "pad", displayType: ScreenshotDeviceType.iPad.rawValue, count: iPadState == nil ? 0 : 1)
+    manager.updateScreenshotCache(locale: "en-US", sets: [phone, pad], screenshots: [
+        phone.id: [makeScreenshot(id: "phone-shot", fileName: "phone.png", state: "COMPLETE")],
+        pad.id: iPadState.map { [makeScreenshot(id: "pad-shot", fileName: "pad.png", state: $0)] } ?? []
+    ])
+}
+
+@MainActor
+@Test func iPadScreenshotReadinessAgreesForOverviewProposedBuildAndMCP() throws {
+    let manager = try deviceCheckManager()
+    let build = try #require(manager.selectedVersionBuild)
+    let familiesToCheck: [Set<Int>?] = [nil, [1], [1, 2]]
+    for families in familiesToCheck {
+        manager.verifiedDeviceFamiliesByBuildID[build.id] = families
+        for state: String? in [nil, "PROCESSING", "COMPLETE"] {
+            setDeviceCheckScreenshots(manager, iPadState: state)
+            let expectedReady = families == [1] || state == "COMPLETE"
+            let overview = manager.submissionReadiness
+            let preview = manager.submissionReadiness(for: build)
+            let payload = MCPExecutor.overviewSubmissionReadinessPayload(readiness: overview, reviewDetail: manager.reviewDetail,
+                                                                         pendingFormValues: [:])
+            #expect(overview.isComplete == expectedReady)
+            #expect(preview.isComplete == expectedReady)
+            #expect(payload["isCompleteConsideringDrafts"] as? Bool == expectedReady)
+            #expect(preview.fields.filter(\.unverified).map(\.label) == (families == nil && !expectedReady ? ["iPad Screenshots"] : []))
+            #expect(preview.missingRequired.map(\.label) == (families == [1, 2] && !expectedReady ? ["iPad Screenshots"] : []))
+        }
+    }
+    // A previous delivery remains visible if refreshing the screenshots fails.
+    setDeviceCheckScreenshots(manager, iPadState: "COMPLETE")
+    manager.overviewFailedFields.insert("iPad Screenshots")
+    manager.verifiedDeviceFamiliesByBuildID[build.id] = nil
+    #expect(!manager.submissionReadiness.isComplete)
+    #expect(!manager.submissionReadiness(for: build).isComplete)
+    manager.verifiedDeviceFamiliesByBuildID[build.id] = [1]
+    #expect(manager.submissionReadiness.isComplete)
+}
+
+@MainActor
+@Test func submissionStopsAtReadinessWhenOnlyIPadSupportIsUnverified() async throws {
+    let manager = try deviceCheckManager()
+    setDeviceCheckScreenshots(manager, iPadState: nil)
+    // Install an offline HTTP transport on the manager so submit runs its production readiness gate.
+    manager.service = AppStoreConnectService { method, path, _, _ in
+        try #require(method == "GET", "Unexpected Store mutation: \(method) \(path)")
+        let json: String
+        switch URLComponents(string: path)?.path {
+        case "/v1/apps/app/appStoreVersions": json = #"{"data":[\#(deviceCheckVersionJSON)]}"#
+        case "/v1/builds/build":
+            json = """
+                {"data":{"id":"build","attributes":{"version":"7","processingState":"VALID"},
+                  "relationships":{"app":{"data":{"id":"app"}},"preReleaseVersion":{"data":{"id":"prerelease"}}}},
+                 "included":[{"type":"preReleaseVersions","id":"prerelease","attributes":{"version":"1.0","platform":"IOS"}}]}
+                """
+        case "/v1/apps/app": json = #"{"data":\#(deviceCheckAppJSON)}"#
+        case "/v1/apps/app/appPriceSchedule": json = #"{"data":{"id":"schedule"}}"#
+        case "/v1/appPriceSchedules/schedule/manualPrices":
+            json = #"{"data":[{"id":"price","relationships":{"appPricePoint":{"data":{"id":"point"}}}}]}"#
+        case "/v1/apps/app/appPricePoints", "/v1/apps/app/inAppPurchasesV2", "/v1/apps/app/subscriptionGroups": json = #"{"data":[]}"#
+        default:
+            Issue.record("Unexpected request: \(path)")
+            throw URLError(.unsupportedURL)
+        }
+        return .init(statusCode: 200, headers: [:], contentType: "application/json", body: Data(json.utf8))
+    }
+    #expect(await manager.submitForReview(attachBuildId: "build") == false)
+    #expect(manager.submissionReadiness.fields.filter(\.unverified).map(\.label) == ["iPad Screenshots"])
+    #expect(manager.submissionReadiness.missingRequired.isEmpty)
+    let expectedError = ASCError.notFound(L10n.tr("Erforderliche Angaben fehlen oder konnten nicht frisch geprüft werden."))
+    #expect(manager.submissionError == expectedError.localizedDescription)
 }
 
 @Test func supportsMiddleAndFallbackIPhoneShotDimensions() {
