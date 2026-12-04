@@ -1,7 +1,17 @@
 # Public release preparation
 
-Public downloads come from this fork's GitHub releases. The current release is
-**1.0.95, build 117**, with ASC 7.9.0. Build 100 uses the tag `1.0.80`; the
+Public downloads come from this fork's GitHub releases.
+
+<!-- current-release:start -->
+The current public release is **1.0.95, build 117**, with ASC 7.9.0.
+Use this path from the repository root to reference the published DMG.
+
+```bash
+dmg="build/public/1.0.95-build117/BlitzNeo-1.0.95-arm64.dmg"
+```
+<!-- current-release:end -->
+
+Build 100 uses the tag `1.0.80`; the
 earlier dashboard distribution remains available as `v1.0.80` (build 99).
 Version 1.0.75 was the first regular
 release, following the 1.0.73 and 1.0.74 previews. Downloads
@@ -47,11 +57,11 @@ MCP/idb setup remains separate on a new Mac.
 
 Use the already configured ASC account with notarization permission, or your own
 Apple `notarytool` profile. Never extract an account's keys into release notes or
-the repository. Submit through the shared ASC CLI and attach/verify the ticket
-with Apple's local tool:
+the repository. Set `dmg` to the path printed after `Prepared:` by `npm run release`
+for the build you are about to notarize. Submit through the shared ASC CLI and
+attach/verify the ticket with Apple's local tool:
 
 ```bash
-dmg="build/public/1.0.95-build117/BlitzNeo-1.0.95-arm64.dmg"
 asc notarization submit --file "$dmg" --wait
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
@@ -85,6 +95,13 @@ disabled** and mark it as the latest release. Use prerelease only when a preview
 is explicitly intended.
 Do not use the upstream remote or a moving branch as an implicit release target.
 Verify the public tag, asset sizes and digests after publication.
+
+After publication, the **Sync public release documentation** workflow reads GitHub's
+latest regular release and updates the marked section above on the default branch.
+It reads the version, build number and ASC pin from the release tag and checks
+the uploaded DMG filename. You can also run the workflow from the Actions tab
+on the default branch, for example after editing an older tag or publishing
+from another workflow using GitHub's built-in token.
 
 GitHub source hosting and release downloads are the distribution mechanism; no
 paid Actions or external deployment service is required. Regular releases appear
