@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 private extension ScreenshotDeviceType {
     var label: String {
         switch self {
-        case .iPhone: "iPhone 6.7\""
+        case .iPhone: "iPhone 6.7″"
+        case .iPhone61: "iPhone 6.1″"
+        case .iPhone65: "iPhone 6.5″"
         case .iPhoneDuo: "iPhone Duo"
         case .iPad: "iPad Pro 12.9\""
         case .mac: "Mac"
@@ -15,7 +17,7 @@ private extension ScreenshotDeviceType {
 
     var placeholderAspectRatio: CGFloat {
         switch self {
-        case .iPhone: 9.0 / 19.5
+        case .iPhone, .iPhone61, .iPhone65: 9.0 / 19.5
         case .iPhoneDuo: 1398.0 / 2034.0
         case .iPad: 3.0 / 4.0
         case .mac: 16.0 / 10.0
@@ -93,7 +95,7 @@ struct ScreenshotsView: View {
     private var platform: ProjectPlatform { asc.releasePlatform ?? appState.activeProject?.platform ?? .iOS }
 
     // General state
-    @State private var selectedDevice: ScreenshotDeviceType = .iPhone
+    @State private var preferredDevice: ScreenshotDeviceType?
     @State private var importError: String?
     @State private var isDropTargeted = false
     @State private var previewSlot: TrackSlot?
@@ -113,6 +115,15 @@ struct ScreenshotsView: View {
 
     private var availableDeviceTypes: [ScreenshotDeviceType] {
         asc.releasePlatform.map(ScreenshotDeviceType.types) ?? []
+    }
+
+    private var selectedDevice: ScreenshotDeviceType {
+        if let preferredDevice, availableDeviceTypes.contains(preferredDevice) { return preferredDevice }
+        let sets = asc.screenshotSetsForLocale(currentLocale)
+        let screenshots = asc.screenshotsForLocale(currentLocale)
+        return availableDeviceTypes.first { type in
+            sets.contains { $0.attributes.screenshotDisplayType == type.rawValue && !(screenshots[$0.id] ?? []).isEmpty }
+        } ?? availableDeviceTypes.first ?? .iPhone
     }
 
     private var currentLocale: String {
@@ -534,6 +545,7 @@ struct ScreenshotsView: View {
             handleFinderDrop(providers)
         }
         .task(id: "\(appState.activeProjectId ?? ""):\(asc.loadedReleaseTargetId ?? ""):\(asc.releasePlatform?.rawValue ?? ""):\(asc.credentialActivationRevision)") {
+            preferredDevice = nil
             await loadData()
         }
         .onChange(of: draggingSlot) { _, newValue in
@@ -584,12 +596,12 @@ struct ScreenshotsView: View {
     @ViewBuilder
     private var devicePicker: some View {
         if availableDeviceTypes.count > 1 {
-            Picker(L10n.tr("Gerät"), selection: $selectedDevice) {
+            Picker(L10n.tr("Gerät"), selection: Binding(get: { selectedDevice }, set: { preferredDevice = $0 })) {
                 ForEach(availableDeviceTypes) { device in
                     Text(device.label).tag(device)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
             .help(ASCManager.screenshotDimensionSummary(displayType: selectedDisplayType) ?? selectedDevice.label)
@@ -938,7 +950,6 @@ struct ScreenshotsView: View {
     // MARK: - Data Loading
 
     private func loadData() async {
-        syncSelectedDeviceIfNeeded()
         await asc.restoreTabCacheIfNeeded(.screenshots)
         guard !Task.isCancelled else { return }
         if asc.selectedScreenshotsLocale == nil {
@@ -954,12 +965,6 @@ struct ScreenshotsView: View {
             asc.selectedScreenshotsLocale = asc.localizations.first?.attributes.locale
         }
         await loadSelectedLocaleData()
-    }
-
-    private func syncSelectedDeviceIfNeeded() {
-        if let first = availableDeviceTypes.first, !availableDeviceTypes.contains(selectedDevice) {
-            selectedDevice = first
-        }
     }
 
     private func loadSelectedLocaleData(force: Bool = false) async {

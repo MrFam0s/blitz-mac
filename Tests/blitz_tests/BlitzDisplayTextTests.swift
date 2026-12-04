@@ -1,6 +1,14 @@
 import Testing
 @testable import Blitz
 
+@Test func appPrivacyPublishedUsesThePrivacyStatusInBothLanguages() {
+    for (language, expected) in [("de", "Veröffentlicht"), ("en", "Published")] {
+        L10n.$overrideLanguage.withValue(language) {
+            #expect(BlitzDisplayText.readinessValue("Published", field: "Privacy Nutrition Labels") == expected)
+        }
+    }
+}
+
 @Test func germanPresentationPreservesUserContentAndUnknownValues() {
     L10n.$overrideLanguage.withValue("de") {
         // User-authored Store text can happen to match a translated system value.

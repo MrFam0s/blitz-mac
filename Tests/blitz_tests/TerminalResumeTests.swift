@@ -67,6 +67,9 @@ private func terminalAgentArguments(
                 projectPath: path, agent: .codex, defaultPrompt: "Do not send this"
             )
             #expect(options.projectPath == nil)
+            #expect(TerminalOpeningOptions.workingDirectory(for: options.projectPath) == BlitzPaths.mcps.path)
+            #expect(TerminalOpeningOptions.workingDirectory(for: options.projectPath, agentSession: false)
+                    == FileManager.default.homeDirectoryForCurrentUser.path)
             #expect(options.prompt == nil)
             #expect(!options.resumeLastSession)
             #expect(TerminalOpeningOptions.codexReuseKey(projectPath: path, agent: .codex) == nil)

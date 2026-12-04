@@ -228,7 +228,7 @@ extension MCPExecutor {
 
             let persistedFilled = field.value != nil && !(field.value?.isEmpty ?? true)
             let effectiveFilled = effectiveValue != nil && !(effectiveValue?.isEmpty ?? true)
-            if field.required && !field.isLoading && !field.loadFailed && !effectiveFilled {
+            if field.required && field.hasCheckedValue && !effectiveFilled {
                 missingRequiredConsideringDrafts.append(field.label)
             }
 
@@ -239,7 +239,8 @@ extension MCPExecutor {
                 "filled": persistedFilled,
                 "isLoading": field.isLoading,
                 "loadFailed": field.loadFailed,
-                "savedToASC": !hasPendingChange,
+                "unverified": field.unverified,
+                "savedToASC": !hasPendingChange && field.hasCheckedValue,
             ]
             if hasPendingChange {
                 entry["source"] = "draft"
@@ -258,7 +259,7 @@ extension MCPExecutor {
         return [
             "isComplete": readiness.isComplete,
             "isCompleteConsideringDrafts": missingRequiredConsideringDrafts.isEmpty
-                && !readiness.fields.contains { $0.required && ($0.isLoading || $0.loadFailed) },
+                && !effectiveFields.contains { $0.unverified || ($0.required && !$0.hasCheckedValue) },
             "fields": fieldEntries,
             "missingRequired": missingRequiredPersisted,
             "missingRequiredPersisted": missingRequiredPersisted,

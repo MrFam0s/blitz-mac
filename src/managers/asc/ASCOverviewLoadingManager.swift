@@ -10,8 +10,10 @@ protocol ASCOverviewService: ASCStoreAvailabilityFetching {
     func fetchAgeRating(appInfoId: String) async throws -> ASCAgeRatingDeclaration
     func fetchReviewDetail(versionId: String) async throws -> ASCReviewDetail
     func fetchBuildAttachedToVersion(versionId: String) async throws -> ASCBuild?
+    func fetchVersionIconURL(appId: String, version: ASCAppStoreVersion, attachedBuild: ASCBuild?, dimension: Int) async throws -> URL?
     func fetchScreenshotSets(localizationId: String) async throws -> [ASCScreenshotSet]
     func fetchScreenshots(setId: String) async throws -> [ASCScreenshot]
+    func fetchPrivacyPublication(appId: String, bundleId: String) async throws -> Bool?
     func fetchPricingConfiguredDetailed(appId: String) async throws -> Bool
 }
 
@@ -46,14 +48,15 @@ extension ASCManager {
     }
 
     func loadOverview(using service: any ASCOverviewService) async {
-        guard let appId = app?.id else { return }
+        guard let app else { return }
+        let appId = app.id
         let revision = projectRevision
         async let availability: Void = refreshStoreAvailability(using: service)
         overviewFailedFields = []
-        startOverviewReadinessLoading(Self.overviewAllFields.subtracting(["App Icon"]))
+        startOverviewReadinessLoading(usesRemoteAppIcon ? Self.overviewAllFields : Self.overviewAllFields.subtracting(["App Icon"]))
         refreshAppIconStatusIfNeeded(for: loadedProjectId)
         async let identity: Bool = overviewRequest(fields: ["Content Rights"], revision: revision,
-            operation: { try await service.fetchApp(id: appId) }, apply: { app = $0 })
+            operation: { try await service.fetchApp(id: appId) }, apply: { self.app = $0 })
         async let version: Void = loadOverviewVersion(using: service, appId: appId, revision: revision)
         async let info: Void = loadOverviewInfo(using: service, appId: appId, revision: revision)
         async let pricing: Bool = overviewRequest(fields: ["Pricing"], revision: revision,
@@ -61,11 +64,12 @@ extension ASCManager {
             apply: { monetizationStatus = $0 ? "Configured" : nil })
         async let buildInventory: Bool = overviewRequest(fields: [], revision: revision,
             operation: { try await service.fetchBuilds(appId: appId) }, apply: { builds = $0 })
-        let (_, _, _, _, buildsLoaded, _) = await (identity, version, info, pricing, buildInventory, availability)
+        async let privacy: Void = loadPrivacyPublication(using: service, app: app, revision: revision)
+        let (_, _, _, _, buildsLoaded, _, _) = await (identity, version, info, pricing, buildInventory, availability, privacy)
         guard projectRevision == revision, !Task.isCancelled else { return }
         if overviewFailedFields.isEmpty {
             overviewCacheDate = Date()
-            if let account = DashboardSummaryStore.accountKey(for: credentials), app != nil {
+            if let account = DashboardSummaryStore.accountKey(for: credentials), self.app != nil {
                 let entry = ASCOverviewCacheEntry(manager: self, savedAt: overviewCacheDate!)
                 await overviewCache.save(entry, account: account)
                 guard projectRevision == revision, !Task.isCancelled else { return }
@@ -74,10 +78,19 @@ extension ASCManager {
         }
     }
 
+    private func loadPrivacyPublication(using service: any ASCOverviewService, app: ASCApp, revision: UUID) async {
+        let target = ASCTabReadTarget(self)
+        let published = try? await service.fetchPrivacyPublication(appId: app.id, bundleId: app.bundleId)
+        guard target.matches(self), projectRevision == revision, self.app?.id == app.id else { return }
+        privacyPublished = published
+        finishOverviewReadinessLoading(["Privacy Nutrition Labels"])
+    }
+
     private func loadOverviewVersion(using service: any ASCOverviewService, appId: String, revision: UUID) async {
-        let dependentFields = Self.overviewVersionFieldLabels.union(Self.overviewLocalizationFieldLabels)
+        var dependentFields = Self.overviewVersionFieldLabels.union(Self.overviewLocalizationFieldLabels)
             .union(Self.overviewReviewFieldLabels).union(Self.overviewBuildFieldLabels)
             .union(Self.overviewScreenshotFieldLabels)
+        if usesRemoteAppIcon { dependentFields.insert("App Icon") }
         let success = await overviewRequest(fields: Self.overviewVersionFieldLabels, revision: revision,
             operation: { try await service.fetchAppStoreVersions(appId: appId) }, apply: { versions in
                 let previous = selectedVersionId
@@ -88,6 +101,7 @@ extension ASCManager {
                     localizations = []
                     reviewDetail = nil
                     selectedVersionBuild = nil
+                    remoteBuildIcon = nil
                     screenshotSetsByLocale = [:]
                     screenshotsByLocale = [:]
                     overviewResolvedFields.subtract(dependentFields.subtracting(Self.overviewVersionFieldLabels))
@@ -99,25 +113,46 @@ extension ASCManager {
             overviewFailedFields.formUnion(dependentFields)
             return
         }
-        guard let versionId = selectedVersion?.id else {
+        guard let version = selectedVersion else {
             localizations = []
             selectedVersionBuild = nil
+            remoteBuildIcon = nil
             reviewDetail = nil
             screenshotSetsByLocale = [:]
             screenshotsByLocale = [:]
             finishOverviewReadinessLoading(dependentFields)
             return
         }
+        let versionId = version.id
         async let texts: Void = loadOverviewTexts(using: service, versionId: versionId, revision: revision)
         async let review: Bool = overviewRequest(fields: Self.overviewReviewFieldLabels, revision: revision,
             operation: { () async throws -> ASCReviewDetail? in
                 do { return try await service.fetchReviewDetail(versionId: versionId) }
                 catch ASCError.notFound { return nil }
             }, apply: { reviewDetail = $0 })
-        async let build: Bool = overviewRequest(fields: Self.overviewBuildFieldLabels, revision: revision,
-            operation: { try await service.fetchBuildAttachedToVersion(versionId: versionId) },
-            apply: { selectedVersionBuild = $0 })
+        async let build: Void = loadOverviewBuild(using: service, appId: appId, version: version, revision: revision)
         _ = await (texts, review, build)
+    }
+
+    private func loadOverviewBuild(using service: any ASCOverviewService, appId: String,
+                                   version: ASCAppStoreVersion, revision: UUID) async {
+        let fetchedBuild = await overviewRequest(fields: Self.overviewBuildFieldLabels, revision: revision,
+            operation: { try await service.fetchBuildAttachedToVersion(versionId: version.id) },
+            apply: { selectedVersionBuild = $0 })
+        guard usesRemoteAppIcon, projectRevision == revision, !Task.isCancelled else { return }
+        guard fetchedBuild else {
+            // Without the attachment check a different build could be mistaken for the selected one.
+            overviewReadinessLoadingFields.remove("App Icon")
+            overviewFailedFields.insert("App Icon")
+            return
+        }
+        let attachedBuild = selectedVersionBuild
+        _ = await overviewRequest(fields: ["App Icon"], revision: revision, operation: {
+            try await service.fetchVersionIconURL(appId: appId, version: version, attachedBuild: attachedBuild, dimension: 1024)
+        }, apply: { url in
+            remoteBuildIcon = url.map { RemoteBuildIcon(appID: appId, versionID: version.id,
+                                                        attachedBuildID: attachedBuild?.id, url: $0) }
+        })
     }
 
     private func loadOverviewTexts(using service: any ASCOverviewService, versionId: String, revision: UUID) async {

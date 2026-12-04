@@ -9,7 +9,6 @@ struct SubmitPreviewSheet: View {
 
     @State private var isCheckingReadiness = true
     @State private var selectedBuildId: String = ""
-    @State private var appIcon: NSImage?
 
     @State private var releaseTarget: ASCReleaseOperationTarget?
     @State private var expectedReleaseMode: String?
@@ -41,13 +40,7 @@ struct SubmitPreviewSheet: View {
             BlitzSetupScrollArea(maxHeight: 360) {
                 VStack(alignment: .leading, spacing: BlitzLayout.sectionSpacing) {
                     HStack(alignment: .top, spacing: BlitzLayout.sectionSpacing) {
-                        if let icon = appIcon {
-                            Image(nsImage: icon)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 64, height: 64)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                        } else {
+                        ASCReleaseAppIcon(appState: appState, size: 64, cornerRadius: 14) {
                             RoundedRectangle(cornerRadius: 14)
                                 .fill(.blue.gradient)
                                 .frame(width: 64, height: 64)
@@ -171,7 +164,7 @@ struct SubmitPreviewSheet: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isCheckingReadiness || asc.isSubmitting || !asc.submissionReadiness.isComplete(selectingBuild: selectedBuild) || selectedBuild == nil
+                    .disabled(isCheckingReadiness || asc.isSubmitting || !asc.submissionReadiness(for: selectedBuild).isComplete(selectingBuild: selectedBuild) || selectedBuild == nil
                               || expectedReleaseMode.flatMap(ReleaseWorkflowMode.init(rawValue:)) == nil
                               || (reviewProgress.isRecovery && reviewProgress.submissionID == nil)
                               || (reviewProgress.requiresResolution && !confirmedIssuesResolved)
@@ -191,15 +184,13 @@ struct SubmitPreviewSheet: View {
             await asc.syncOverviewSubmissionReadiness(forceRefresh: true)
             guard !Task.isCancelled, initialTarget.matches(asc) else { return }
             releaseTarget = asc.releaseOperationTarget()
-            guard let releaseTarget else { return }
+            guard releaseTarget != nil else { return }
             expectedReleaseMode = asc.selectedVersion?.attributes.releaseType
             previewedSubmissionID = reviewProgress.submissionID
             // The overview fetch also reloads the fully paginated build inventory.
             if let attached = asc.selectedVersionBuild, validBuilds.contains(where: { $0.id == attached.id }) {
                 selectedBuildId = attached.id
             }
-            appIcon = await loadAppIcon()
-            guard !Task.isCancelled, releaseTarget.matches(asc) else { return }
             isCheckingReadiness = false
         }
     }
@@ -260,13 +251,24 @@ struct SubmitPreviewSheet: View {
 
     @ViewBuilder
     private var submittableContent: some View {
-        let readiness = SubmissionReadiness(fields: asc.submissionReadiness.fields.filter {
+        let readiness = SubmissionReadiness(fields: asc.submissionReadiness(for: selectedBuild).fields.filter {
             selectedBuild == nil || $0.label != "Build"
         })
         if readiness.fields.contains(where: { $0.required && $0.loadFailed }) {
             Label(L10n.tr("Einige Pflichtangaben konnten nicht geprüft werden. Aktualisiere die Übersicht vor der Einreichung."),
                   systemImage: "exclamationmark.triangle")
                 .font(.callout).foregroundStyle(.orange)
+        }
+        let unverified = readiness.fields.filter { $0.unverified && !$0.isLoading && !$0.loadFailed }
+        if !unverified.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.tr("Nicht bestätigt")).font(.callout.weight(.medium))
+                ForEach(unverified) { field in
+                    Label(BlitzDisplayText.fieldLabel(field.label), systemImage: "questionmark.circle")
+                        .font(.callout)
+                }
+            }
+            .foregroundStyle(.secondary)
         }
         if !readiness.missingRequired.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -357,10 +359,4 @@ struct SubmitPreviewSheet: View {
         }
     }
 
-    // MARK: - App Icon Loading
-
-    private func loadAppIcon() async -> NSImage? {
-        guard let project = appState.activeProject else { return nil }
-        return await ProjectAppIconLoader.loadImage(for: project.id, projectPath: project.path)
-    }
 }

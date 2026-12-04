@@ -2,6 +2,30 @@ import Foundation
 import Testing
 @testable import Blitz
 
+@Test func sharedTerminalWorkspaceInstallsReleaseRoutingBeforeReturning() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let workspace = directory.appendingPathComponent("mcps")
+    try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let custom = "Keep the user's terminal guidance."
+    let override = workspace.appendingPathComponent("AGENTS.override.md")
+    try custom.write(to: override, atomically: true, encoding: .utf8)
+    let service = ProjectAgentConfigService(baseDirectory: directory, globalCodexConfig: directory.appendingPathComponent("global.toml"),
+                                            launcherDirectory: directory.appendingPathComponent("bin"))
+    service.ensureGlobalMCPConfigs(in: workspace)
+    let file = workspace.appendingPathComponent("AGENTS.md")
+    let instructions = try String(contentsOf: file, encoding: .utf8)
+    #expect(instructions.contains(try BlitzWorkflowInstructions.bundledBody().trimmingCharacters(in: .whitespacesAndNewlines)))
+    #expect(try String(contentsOf: override, encoding: .utf8).hasSuffix(custom))
+    let claude = try String(contentsOf: workspace.appendingPathComponent("CLAUDE.md"), encoding: .utf8)
+    #expect(claude.contains("asc_set_credentials") && claude.contains("blitz-release"))
+    for agent in [".agents", ".claude"] {
+        #expect(FileManager.default.fileExists(atPath: workspace.appendingPathComponent("\(agent)/skills/blitz-release/SKILL.md").path))
+    }
+    service.ensureGlobalMCPConfigs(in: workspace)
+    #expect(try String(contentsOf: file, encoding: .utf8) == instructions)
+}
+
 @Test func ensureMCPConfigUsesDetachedLauncherForBlitzIphone() throws {
     let tempDirectory = FileManager.default.temporaryDirectory
         .appendingPathComponent("blitz-agent-config-\(UUID().uuidString)", isDirectory: true)

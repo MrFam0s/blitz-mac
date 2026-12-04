@@ -33,6 +33,11 @@ private struct OverviewFixtureService: ASCOverviewService {
     var screenshotsGate: OverviewGate?
     var failLocalizations = false
     var failPrivacy = false
+    var published: Bool? = nil
+    func fetchPrivacyPublication(appId: String, bundleId: String) async throws -> Bool? { published }
+    var buildIconURL: URL?
+    var buildIconGate: OverviewGate?
+    var failBuildLookup = false
     func fetchApp(id: String) async throws -> ASCApp { listingApp }
     func fetchBuilds(appId: String) async throws -> [ASCBuild] { [] }
     func fetchAppStoreVersions(appId: String) async throws -> [ASCAppStoreVersion] { [listingVersion] }
@@ -53,7 +58,15 @@ private struct OverviewFixtureService: ASCOverviewService {
     func fetchReviewDetail(versionId: String) async throws -> ASCReviewDetail {
         throw ASCError.notFound("No review detail")
     }
-    func fetchBuildAttachedToVersion(versionId: String) async throws -> ASCBuild? { nil }
+    func fetchBuildAttachedToVersion(versionId: String) async throws -> ASCBuild? {
+        if failBuildLookup { throw URLError(.timedOut) }
+        return nil
+    }
+    func fetchVersionIconURL(appId: String, version: ASCAppStoreVersion, attachedBuild: ASCBuild?, dimension: Int) async throws -> URL? {
+        #expect(appId == listingApp.id && version.id == listingVersion.id && attachedBuild == nil && dimension == 1024)
+        await buildIconGate?.wait()
+        return buildIconURL
+    }
     func fetchScreenshotSets(localizationId: String) async throws -> [ASCScreenshotSet] {
         await screenshotsGate?.wait()
         return []
@@ -68,6 +81,59 @@ private func overviewManager() -> ASCManager {
     manager.loadedProjectId = "asc:org.example.a"
     manager.app = listingApp
     return manager
+}
+
+@MainActor
+@Test func readinessAgentTargetsBlitzForTheDisplayedStoreApp() throws {
+    let manager = overviewManager()
+    manager.appStoreVersions = [listingVersion]
+    manager.selectedVersionId = listingVersion.id
+    let field = SubmissionReadiness.FieldStatus(label: "Content Rights", value: nil)
+    let prompt = try #require(manager.readinessAgentPrompt(for: field, localProjectId: nil))
+    #expect(prompt.contains("blitz_macos") && prompt.contains("blitz-release/SKILL.md"))
+    #expect(prompt.contains("~/.blitz/bin/asc apps content-rights view --app 'app-a'"))
+    #expect(prompt.contains("org.example.a") && prompt.contains("1.2 (version-a), platform IOS"))
+    #expect(prompt.contains("no linked local project"))
+    #expect(manager.readinessAgentPrompt(for: field, localProjectId: "another-project") == nil)
+    manager.loadedProjectId = "registered-project"
+    let other = SubmissionReadiness.FieldStatus(label: "What's New", value: nil, hint: "Use the saved release notes.")
+    let scoped = try #require(manager.readinessAgentPrompt(for: other, localProjectId: "registered-project"))
+    #expect(scoped.contains("Blitz project ID: registered-project") && scoped.contains("Use the saved release notes."))
+    #expect(!scoped.contains("content-rights view"))
+    #expect(manager.readinessAgentPrompt(for: other, localProjectId: nil) == nil)
+}
+
+@MainActor
+@Test func overviewShowsStoreOnlyBuildIconIndependentlyOfAttachment() async {
+    let manager = overviewManager()
+    let url = URL(string: "https://example.org/build-icon.png")!
+    await manager.loadOverview(using: OverviewFixtureService(buildIconURL: url))
+    #expect(manager.remoteAppIconURL == url)
+    #expect(manager.submissionReadiness.fields.first { $0.label == "App Icon" }?.value == "Build icon")
+    #expect(manager.submissionReadiness.missingRequired.contains { $0.label == "Build" })
+
+    await manager.loadOverview(using: OverviewFixtureService())
+    #expect(manager.remoteAppIconURL == nil)
+    #expect(manager.submissionReadiness.fields.first { $0.label == "App Icon" }?.unverified == true)
+    #expect(!manager.submissionReadiness.missingRequired.contains { $0.label == "App Icon" })
+
+    await manager.loadOverview(using: OverviewFixtureService(buildIconURL: url, failBuildLookup: true))
+    #expect(manager.remoteAppIconURL == nil)
+    #expect(manager.submissionReadiness.fields.first { $0.label == "App Icon" }?.loadFailed == true)
+}
+
+@MainActor
+@Test func lateStoreOnlyIconCannotFollowTheUserToAnotherVersion() async {
+    let manager = overviewManager()
+    let gate = OverviewGate()
+    let service = OverviewFixtureService(buildIconURL: URL(string: "https://example.org/old.png"), buildIconGate: gate)
+    let fetch = Task { await manager.loadOverview(using: service) }
+    await gate.waitUntilEntered()
+    manager.prepareForVersionSelection("next-version")
+    await gate.release()
+    await fetch.value
+    #expect(manager.remoteBuildIcon == nil)
+    #expect(manager.remoteAppIconURL == nil)
 }
 
 @MainActor
@@ -211,4 +277,29 @@ private func overviewManager() -> ASCManager {
     }
     let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
     #expect(files.count == ASCOverviewCache.maximumEntries)
+}
+
+@MainActor
+@Test func overviewDistinguishesPublishedUnpublishedAndUnknownPrivacy() async throws {
+    let manager = overviewManager()
+    for published: Bool? in [true, false, nil] {
+        await manager.loadOverview(using: OverviewFixtureService(published: published))
+        let readiness = manager.submissionReadiness
+        let field = try #require(readiness.fields.first { $0.label == "Privacy Nutrition Labels" })
+        #expect(field.value == (published == true ? "Published" : nil))
+        #expect(field.unverified == (published == nil))
+        #expect(readiness.missingRequired.contains { $0.label == field.label } == (published == false))
+    }
+}
+
+@Test func uncertainDeviceSupportIsReportedSeparatelyFromMissingScreenshots() {
+    let field = SubmissionReadiness.FieldStatus(label: "iPad Screenshots", value: nil, unverified: true, required: false)
+    let readiness = SubmissionReadiness(fields: [field])
+    #expect(!readiness.isComplete)
+    #expect(readiness.missingRequired.isEmpty)
+    let payload = MCPExecutor.overviewSubmissionReadinessPayload(readiness: readiness, reviewDetail: nil, pendingFormValues: [:])
+    #expect(payload["isCompleteConsideringDrafts"] as? Bool == false)
+    let details = (payload["fields"] as? [[String: Any]])?.first
+    #expect(details?["unverified"] as? Bool == true)
+    #expect(details?["savedToASC"] as? Bool == false)
 }

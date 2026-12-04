@@ -67,6 +67,8 @@ final class ASCManager {
     var reviewDetail: ASCReviewDetail?
     var selectedVersionId: String?
     var selectedVersionBuild: ASCBuild?
+    // Only verified upload artifacts provide device families, scoped to Apple's build UUID.
+    var verifiedDeviceFamiliesByBuildID: [String: Set<Int>] = [:]
     var pendingCredentialValues: [String: String]?  // Pre-fill values for ASC credential form (from MCP)
     var pendingFormValues: [String: [String: String]] = [:]  // tab -> field -> value (for MCP pre-fill)
     var pendingFormVersion: Int = 0  // Incremented when pendingFormValues changes; views watch this
@@ -113,11 +115,32 @@ final class ASCManager {
     var resolutionCenterThreads: [IrisResolutionCenterThread] = []
     var irisFeedbackCycles: [IrisFeedbackCycle] = []
 
-    // App icon status (set externally; nil = not checked / missing)
-    var appIconStatus: String?
+    var localAppIconStatus: String?
+    var remoteBuildIcon: RemoteBuildIcon?
+
+    struct RemoteBuildIcon {
+        let appID: String
+        let versionID: String
+        let attachedBuildID: String?
+        let url: URL
+    }
+
+    var usesRemoteAppIcon: Bool { loadedProjectId?.hasPrefix("asc:") == true }
+
+    var remoteAppIconURL: URL? {
+        guard usesRemoteAppIcon, let icon = remoteBuildIcon, icon.appID == app?.id,
+              icon.versionID == selectedVersion?.id, icon.attachedBuildID == selectedVersionBuild?.id
+        else { return nil }
+        return icon.url
+    }
+
+    var appIconStatus: String? {
+        usesRemoteAppIcon ? remoteAppIconURL.map { _ in "Build icon" } : localAppIconStatus
+    }
 
     // Monetization status (set after monetization check or setPriceFree success)
     var monetizationStatus: String?
+    var privacyPublished: Bool?
 
     // Build pipeline progress (driven by MCPExecutor)
     enum BuildPipelinePhase: String {
@@ -192,7 +215,7 @@ final class ASCManager {
             .union(overviewAppInfoFieldLabels).union(overviewMetadataFieldLabels)
             .union(overviewReviewFieldLabels).union(overviewBuildFieldLabels)
             .union(overviewPricingFieldLabels).union(overviewScreenshotFieldLabels)
-            .union(["Content Rights", "App Icon"])
+            .union(["Content Rights", "App Icon", "Privacy Nutrition Labels"])
     }
 
     static let overviewWhatsNewFieldLabel = "What's New"
@@ -223,6 +246,7 @@ final class ASCManager {
         "In-App Purchases & Subscriptions"
     ]
     static let overviewScreenshotFieldLabels: Set<String> = [
+        "Screenshots",
         "Mac Screenshots",
         "iPhone Screenshots",
         "iPhone Duo Screenshots",

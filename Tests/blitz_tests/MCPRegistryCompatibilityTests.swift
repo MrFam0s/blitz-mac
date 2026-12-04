@@ -55,7 +55,7 @@ struct MCPRegistryCompatibilityTests {
         #expect(tool(named: "screenshots_set_track", in: tools) == nil)
         for name in ["screenshots_put_track_slot", "screenshots_remove_track_slot", "screenshots_reorder_track", "screenshots_save"] {
             let entry = try #require(tool(named: name, in: tools))
-            #expect(enumValues(for: "displayType", in: entry) == ["APP_IPHONE_67", "APP_IPHONE_DUO", "APP_IPAD_PRO_3GEN_129", "APP_DESKTOP"])
+            #expect(enumValues(for: "displayType", in: entry) == ["APP_IPHONE_67", "APP_IPHONE_61", "APP_IPHONE_65", "APP_IPHONE_DUO", "APP_IPAD_PRO_3GEN_129", "APP_DESKTOP"])
         }
     }
 

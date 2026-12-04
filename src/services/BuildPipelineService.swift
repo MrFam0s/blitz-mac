@@ -9,6 +9,7 @@ struct BuildArtifactMetadata: Equatable, Sendable {
     let buildNumber: String
     let platform: ProjectPlatform
     let usesNonExemptEncryption: Bool?
+    var deviceFamilies: Set<Int>? = nil
 
     struct ValidationError: LocalizedError {
         let message: String
@@ -73,8 +74,10 @@ struct BuildArtifactMetadata: Equatable, Sendable {
             }
             encryption = number.boolValue
         }
+        let families = Set(plist["UIDeviceFamily"] as? [Int] ?? []).intersection([1, 2])
         return Self(bundleID: bundleID, shortVersion: version, buildNumber: build,
-                    platform: platform, usesNonExemptEncryption: encryption)
+                    platform: platform, usesNonExemptEncryption: encryption,
+                    deviceFamilies: platform == .iOS && !families.isEmpty ? families : nil)
     }
 
     func validate(bundleID expectedBundleID: String, platform expectedPlatform: ProjectPlatform, version: String? = nil) throws {
@@ -87,7 +90,9 @@ struct BuildArtifactMetadata: Equatable, Sendable {
     }
 
     func validateExportMatchesArchive(_ archive: Self) throws {
-        guard self == archive else {
+        guard bundleID == archive.bundleID, platform == archive.platform,
+              shortVersion == archive.shortVersion, buildNumber == archive.buildNumber,
+              usesNonExemptEncryption == archive.usesNonExemptEncryption else {
             throw ValidationError(message: L10n.tr("Export changed the archived app identity, version, build number or encryption declaration. Archive: \(archive.bundleID) \(archive.shortVersion) (\(archive.buildNumber)); export: \(bundleID) \(shortVersion) (\(buildNumber)). Rebuild before uploading."))
         }
     }

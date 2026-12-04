@@ -1,9 +1,20 @@
 ---
 name: blitz-release
-description: Prepare, verify and submit App Store releases through Blitz Neo, including selected In-App Purchases and subscriptions. Use for "Update einreichen", a release handoff, Store localizations, preview videos, storefront availability, or missing age-rating or mainland China declarations on a prepared build.
+description: Check App Store Connect metadata and declarations through Blitz Neo, including Content Rights (Inhaltsrechte), age ratings, mainland China, localizations, previews and availability. Use also for "Update einreichen", release handoffs and submissions with purchases or subscriptions.
 ---
 
 # Release an app with Blitz Neo
+
+## Check a Store field
+
+In Codex, Blitz Neo's local App Store Connect tools are under `blitz_macos`.
+For a question about a single Store field, use the bundled `~/.blitz/bin/asc`
+with the verified app ID, including for apps created through the CLI. This
+works independently of the visible MCP tool list and local project import.
+If the Store ID is unknown, look up the project's exact Release bundle ID
+with `~/.blitz/bin/asc apps list --bundle-id BUNDLE_ID` and verify the match.
+Start with the field's read command. A request to check a value ends with
+reporting the result unless the user also asked for a change.
 
 ## Short update request
 
@@ -153,6 +164,16 @@ Computer Use or switching terminals cannot grant that permission. Ask for
 login only when the required Apple operation actually reports an authentication
 problem. Network permission and authorization to change a Store record are separate.
 
+- **Content Rights / Inhaltsrechte.** Read the app-wide declaration with
+  `~/.blitz/bin/asc apps content-rights view --app APP_ID`. A successful
+  response with `content_rights_declaration: null` means Apple has no answer.
+  To determine the answer, check which third-party content the app contains, displays or accesses and
+  what permissions cover it. Ask for any missing ownership or licence evidence.
+  For an authorized correction, use `~/.blitz/bin/asc apps content-rights edit`
+  with the same `--app` and an explicit `--uses-third-party-content=true` or
+  `--uses-third-party-content=false` according to that evidence. Read the
+  declaration back from Apple. A licence can permit use of third-party content
+  while the answer remains `true`.
 - **Store texts and missing languages.** Pin the app ID, editable app-info ID,
   platform and marketing version. Pull current localizations into a fresh
   staging directory, preserve every existing locale, then overlay only the

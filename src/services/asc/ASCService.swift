@@ -27,6 +27,11 @@ final class AppStoreConnectService {
         return try await client.cliExec(args: args, responseTimeoutSeconds: responseTimeoutSeconds)
     }
 
+    func fetchPrivacyPublication(appId: String, bundleId: String) async throws -> Bool? {
+        guard let client else { return nil }
+        return try await client.privacyPublication(appID: appId, bundleID: bundleId)
+    }
+
     // MARK: - HTTP
 
     /// Centralized request path so every ASC call gets the same request/response logging.
@@ -388,29 +393,26 @@ final class AppStoreConnectService {
     // MARK: - Localizations
 
     func fetchLocalizations(versionId: String) async throws -> [ASCVersionLocalization] {
-        let resp = try await get(
+        try await getAllPages(
             "appStoreVersions/\(versionId)/appStoreVersionLocalizations",
-            as: ASCListResponse<ASCVersionLocalization>.self
+            as: ASCVersionLocalization.self
         )
-        return resp.data
     }
 
     // MARK: - Screenshots
 
     func fetchScreenshotSets(localizationId: String) async throws -> [ASCScreenshotSet] {
-        let resp = try await get(
+        try await getAllPages(
             "appStoreVersionLocalizations/\(localizationId)/appScreenshotSets",
-            as: ASCListResponse<ASCScreenshotSet>.self
+            as: ASCScreenshotSet.self
         )
-        return resp.data
     }
 
     func fetchScreenshots(setId: String) async throws -> [ASCScreenshot] {
-        let resp = try await get(
+        try await getAllPages(
             "appScreenshotSets/\(setId)/appScreenshots",
-            as: ASCListResponse<ASCScreenshot>.self
+            as: ASCScreenshot.self
         )
-        return resp.data
     }
 
     // MARK: - Builds
@@ -456,11 +458,11 @@ final class AppStoreConnectService {
         return build
     }
 
-    func fetchBuild(forAppStoreVersionId versionId: String) async throws -> ASCBuild {
+    private func fetchIconReferenceBuild(versionId: String) async throws -> ASCBuild? {
         let resp = try await get(
             "appStoreVersions/\(versionId)/build",
             queryItems: [URLQueryItem(name: "fields[builds]", value: "version,uploadedDate,processingState,expirationDate,expired,minOsVersion,iconAssetToken")],
-            as: ASCSingleResponse<ASCBuild>.self
+            as: ASCBuildResponse.self
         )
         return resp.data
     }
@@ -475,25 +477,95 @@ final class AppStoreConnectService {
     }
 
     func fetchAppStoreIconURL(app: ASCApp, dimension: Int = 1024) async throws -> URL? {
-        guard let reference = app.appStoreIconReference else {
-            return nil
+        if let reference = app.appStoreIconReference {
+            do {
+                if let build = try await fetchIconReferenceBuild(versionId: reference.appStoreVersionId),
+                   let url = try await fetchIconURL(build: build, reference: reference, dimension: dimension) {
+                    return url
+                }
+            } catch ASCError.httpError(404, _) {
+                // A withdrawn version can leave a stale app-level icon relationship.
+            }
         }
+        guard let build = try await latestIconBuild(appId: app.id, version: nil) else { return nil }
+        return try await fetchIconURL(build: build, dimension: dimension)
+    }
 
-        let build = try await fetchBuild(forAppStoreVersionId: reference.appStoreVersionId)
+    /// An uploaded build can already have a Store icon while the selected Store version is still unbound.
+    /// Resolving that image does not establish a build attachment.
+    func fetchVersionIconURL(appId: String, version: ASCAppStoreVersion, attachedBuild: ASCBuild?,
+                             dimension: Int = 1024) async throws -> URL? {
+        if let build = attachedBuild {
+            if let owner = build.appId, owner != appId {
+                throw ASCError.notFound("Build belongs to a different app.")
+            }
+            if let train = build.preReleaseVersion?.attributes,
+               train.version != version.attributes.versionString || train.platform != version.attributes.platform {
+                throw ASCError.notFound("Build does not match the selected Store version.")
+            }
+            return try await fetchIconURL(build: build, dimension: dimension)
+        }
+        guard let build = try await latestIconBuild(appId: appId, version: version) else { return nil }
+        return try await fetchIconURL(build: build, dimension: dimension)
+    }
 
+    private func latestIconBuild(appId: String, version: ASCAppStoreVersion?) async throws -> ASCBuild? {
+        var query = [
+            URLQueryItem(name: "filter[app]", value: appId),
+            URLQueryItem(name: "filter[processingState]", value: "VALID"),
+            URLQueryItem(name: "filter[expired]", value: "false"),
+            URLQueryItem(name: "sort", value: "-uploadedDate"),
+            URLQueryItem(name: "limit", value: "1"),
+            URLQueryItem(name: "include", value: "app,preReleaseVersion"),
+            URLQueryItem(name: "fields[builds]", value: "version,processingState,expired,iconAssetToken,app,preReleaseVersion"),
+            URLQueryItem(name: "fields[preReleaseVersions]", value: "platform,version"),
+            URLQueryItem(name: "fields[apps]", value: "bundleId")
+        ]
+        if let version {
+            guard let platform = version.attributes.platform, !platform.isEmpty else {
+                throw ASCError.notFound("Missing platform for the selected Store version.")
+            }
+            query.append(URLQueryItem(name: "filter[preReleaseVersion.platform]", value: platform))
+            query.append(URLQueryItem(name: "filter[preReleaseVersion.version]", value: version.attributes.versionString))
+        }
+        let response = try await get("builds", queryItems: query, as: ASCBuildListResponse.self)
+        guard let build = response.builds.first else { return nil }
+        guard build.appId == appId, build.attributes.processingState == "VALID", build.attributes.expired != true else {
+            throw ASCError.notFound("Build response does not match the selected app or processing state.")
+        }
+        if let version, build.preReleaseVersion?.attributes.platform != version.attributes.platform
+            || build.preReleaseVersion?.attributes.version != version.attributes.versionString {
+            throw ASCError.notFound("Build response does not match the selected Store version.")
+        }
+        return build
+    }
+
+    private func fetchIconURL(build: ASCBuild, reference: ASCAppStoreIconReference? = nil,
+                              dimension: Int) async throws -> URL? {
+        let token = build.iconURL(dimension: dimension)
         do {
             let icons = try await fetchBuildIcons(buildId: build.id)
-            if let matched = icons.first(where: {
-                ($0.attributes.iconType ?? "") == reference.iconType &&
-                ($0.attributes.masked ?? false) == reference.masked
-            }), let url = matched.imageURL(dimension: dimension) {
-                return url
+            let iconType = reference?.iconType ?? "APP_STORE"
+            let candidates = icons.filter { $0.attributes.iconType == iconType }.sorted {
+                if let reference {
+                    let leftMatch = ($0.attributes.masked ?? false) == reference.masked
+                    let rightMatch = ($1.attributes.masked ?? false) == reference.masked
+                    if leftMatch != rightMatch { return leftMatch }
+                }
+                let leftSize = $0.attributes.iconAsset?.iconDimension ?? 0
+                let rightSize = $1.attributes.iconAsset?.iconDimension ?? 0
+                if leftSize != rightSize { return leftSize > rightSize }
+                if ($0.attributes.masked == true) != ($1.attributes.masked == true) { return $0.attributes.masked == true }
+                return $0.id < $1.id
             }
+            return candidates.lazy.compactMap { $0.imageURL(dimension: dimension) }.first ?? token
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            // Fall back to the build-level icon token if the explicit icon list is unavailable.
+            try Task.checkCancellation()
+            if let token { return token }
+            throw error
         }
-
-        return build.iconURL(dimension: dimension)
     }
 
     func fetchBuildUploads(

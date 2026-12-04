@@ -32,6 +32,8 @@ and redirects incidental library output to stderr once at startup, so reads do
 not contend on a process-wide stdout-capture lock. CLI mode keeps normal output.
 The upstream CLI retains its own current retry/error behavior.
 
+The Overview reads the privacy publication state with `store.privacyPublication`. It verifies the app and bundle using the cached web session. An unavailable session or unresolved publication state is reported as unknown.
+
 The app daemon pins authentication to the key selected in Blitz. It removes
 inherited `ASC_BEARER_TOKEN`, `ASC_BEARER_TOKEN_COMMAND`, `ASC_KEY_TYPE`,
 `ASC_WEB_BROKER_URL` and `ASC_WEB_BROKER_TOKEN` before starting the helper.

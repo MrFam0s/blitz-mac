@@ -92,7 +92,7 @@ func (s *Server) Run(ctx context.Context) (result error) {
 		var params SessionRequestParams
 		isRead := request.Method == "session.request" && json.Unmarshal(request.Params, &params) == nil &&
 			(strings.EqualFold(strings.TrimSpace(params.Method), "GET") || strings.EqualFold(strings.TrimSpace(params.Method), "HEAD"))
-		if isRead {
+		if isRead || request.Method == "store.privacyPublication" {
 			select {
 			case slots <- struct{}{}:
 			case <-ctx.Done():

@@ -10,6 +10,17 @@
 - Release preparation identifies the earlier operation when an uncertain submission blocks a different version or build.
 - The release workflow checks the public Store version and its attached build before preparing a confirmed replacement. The previous operation retains its submission history.
 
+## 1.0.92 (build 114)
+
+- The agent opened from the readiness checklist receives the selected App Store record and the local Blitz tool names. For Content Rights it can read the declaration with the bundled ASC CLI.
+- Terminal sessions without a linked project receive Blitz’s Store instructions. Project instructions and the bundled release skill cover individual Store checks as well as submissions.
+
+## 1.0.92 (build 113)
+
+- Store-only apps can display their uploaded build icon in the dashboard and version overview before a build is attached to the Store version.
+- The screenshot editor and readiness checklist recognize medium and large iPhone galleries. The checklist distinguishes delivered screenshots, missing requirements and unknown device support.
+- The overview checks whether Apple has published the app’s privacy details using the existing session.
+
 ## 1.0.91 (build 112)
 
 - Blitz Neo and its terminal CLI now use ASC 7.9.0. Preview video and age-rating workflows explicitly select the app that owns the version.

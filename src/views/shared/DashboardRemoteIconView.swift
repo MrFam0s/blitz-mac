@@ -34,6 +34,7 @@ final class DashboardRemoteIconLoader {
     private(set) var image: NSImage?
     private(set) var isLoading = false
     private var revision = 0
+    private var imageURL: URL?
     private let fetch: (URLRequest) async throws -> (Data, URLResponse)
 
     init(fetch: @escaping (URLRequest) async throws -> (Data, URLResponse) = { request in
@@ -47,7 +48,10 @@ final class DashboardRemoteIconLoader {
         revision += 1
         isLoading = false
         let saved = cache.entry(for: url)
-        if let saved { image = saved.image }
+        if let saved {
+            image = saved.image
+            imageURL = url
+        }
         if let saved, saved.revision >= refreshRevision { return }
         let succeeded = await load(url: url, force: refreshRevision > 0)
         if succeeded, let image { cache.store(image, for: url, revision: refreshRevision) }
@@ -57,6 +61,7 @@ final class DashboardRemoteIconLoader {
     func load(url: URL, force: Bool) async -> Bool {
         revision += 1
         let token = revision
+        if imageURL != url { image = nil }
         isLoading = true
         defer { if token == revision { isLoading = false } }
 
@@ -77,6 +82,7 @@ final class DashboardRemoteIconLoader {
             let decoded = NSImage(size: bitmap.size)
             decoded.addRepresentation(bitmap)
             image = decoded
+            imageURL = url
             return true
         } catch {
             // Keep the last successful image through offline, cancelled, and failed refreshes.

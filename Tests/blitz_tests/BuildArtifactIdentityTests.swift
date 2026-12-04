@@ -2,9 +2,10 @@ import Foundation
 import Testing
 @testable import Blitz
 
-private func artifactPlist(platform: ProjectPlatform = .iOS, version: String = "1.2", build: String = "10.4.3", encryption: Any? = true) throws -> Data {
+private func artifactPlist(platform: ProjectPlatform = .iOS, version: String = "1.2", build: String = "10.4.3", encryption: Any? = true, deviceFamilies: [Int]? = nil) throws -> Data {
     var plist: [String: Any] = ["CFBundleIdentifier": "org.example.MixedCase", "CFBundleShortVersionString": version,
                               "CFBundleVersion": build, "CFBundleSupportedPlatforms": [platform == .macOS ? "MacOSX" : "iPhoneOS"]]
+    plist["UIDeviceFamily"] = deviceFamilies
     plist["ITSAppUsesNonExemptEncryption"] = encryption
     return try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
 }
@@ -33,6 +34,13 @@ private func existingArtifactBuild(number: String, version: String, platform: St
     #expect(no.usesNonExemptEncryption == false)
     #expect(absent.usesNonExemptEncryption == nil)
     #expect(throws: (any Error).self) { try BuildArtifactMetadata.fromPlist(artifactPlist(encryption: "NO"), platform: .iOS) }
+}
+
+@Test func onlyIOSArtifactPlistsProvideDeviceFamilyEvidence() throws {
+    #expect(try BuildArtifactMetadata.fromPlist(artifactPlist(deviceFamilies: [2, 1]), platform: .iOS).deviceFamilies == [1, 2])
+    #expect(try BuildArtifactMetadata.fromPlist(artifactPlist(), platform: .iOS).deviceFamilies == nil)
+    #expect(try BuildArtifactMetadata.fromPlist(artifactPlist(deviceFamilies: []), platform: .iOS).deviceFamilies == nil)
+    #expect(try BuildArtifactMetadata.fromPlist(artifactPlist(platform: .macOS, deviceFamilies: [1]), platform: .macOS).deviceFamilies == nil)
 }
 
 @Test func artifactIdentityRejectsWrongAppVersionPlatformAndMalformedBuild() throws {

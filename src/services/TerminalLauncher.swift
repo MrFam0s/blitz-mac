@@ -17,11 +17,9 @@ enum TerminalLauncher {
         prompt: String? = nil,
         skipPermissions: Bool = false
     ) -> String {
-        var segments = shellExportCommands(for: projectPath)
-
-        if let path = projectPath {
-            segments.append("cd \(shellQuote(path))")
-        }
+        let directory = TerminalOpeningOptions.workingDirectory(for: projectPath)
+        var segments = shellExportCommands(for: directory)
+        segments.append("cd \(shellQuote(directory))")
 
         var agentCommand = agent.cliCommand
         if skipPermissions, let flag = agent.skipPermissionsFlag {
@@ -41,11 +39,9 @@ enum TerminalLauncher {
         prompt: String? = nil,
         skipPermissions: Bool = false
     ) -> String {
-        var segments = shellExportCommands(for: projectPath)
-
-        if let path = projectPath {
-            segments.append("cd \(shellQuote(path))")
-        }
+        let directory = TerminalOpeningOptions.workingDirectory(for: projectPath)
+        var segments = shellExportCommands(for: directory)
+        segments.append("cd \(shellQuote(directory))")
 
         var agentCommand = agent.cliCommand
         if skipPermissions, let flag = agent.skipPermissionsFlag {
@@ -236,7 +232,7 @@ enum TerminalLauncher {
             .replacingOccurrences(of: "\"", with: "\\\"")
     }
 
-    private static func shellQuote(_ value: String) -> String {
+    static func shellQuote(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 

@@ -12,6 +12,8 @@ extension ASCManager {
             (1260, 2736), (1290, 2796), (1320, 2868),
             (2736, 1260), (2796, 1290), (2868, 1320),
         ],
+        "APP_IPHONE_61": [(1179, 2556), (1206, 2622), (2556, 1179), (2622, 1206)],
+        "APP_IPHONE_65": [(1242, 2688), (1284, 2778), (2688, 1242), (2778, 1284)],
         "APP_IPHONE_DUO": [
             (1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007),
         ],
@@ -836,6 +838,10 @@ extension ASCManager {
         switch displayType.trimmingCharacters(in: .whitespacesAndNewlines) {
         case "APP_IPHONE_67":
             return "1260×2736, 1290×2796, or 1320×2868 (portrait or landscape)"
+        case "APP_IPHONE_61":
+            return L10n.tr("1179×2556 oder 1206×2622 (Hoch- oder Querformat)")
+        case "APP_IPHONE_65":
+            return L10n.tr("1242×2688 oder 1284×2778 (Hoch- oder Querformat)")
         case "APP_IPHONE_DUO":
             return L10n.tr("1398×2034 außen oder 2007×2853 innen (Hoch- oder Querformat)")
         case "APP_IPAD_PRO_3GEN_129":
@@ -849,7 +855,7 @@ extension ASCManager {
 
     nonisolated private static func screenshotDisplayName(displayType: String) -> String {
         switch displayType {
-        case "APP_IPHONE_67":
+        case "APP_IPHONE_61", "APP_IPHONE_65", "APP_IPHONE_67":
             return "iPhone"
         case "APP_IPHONE_DUO":
             return "iPhone Duo"

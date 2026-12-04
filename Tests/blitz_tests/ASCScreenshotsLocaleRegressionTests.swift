@@ -306,14 +306,16 @@ import ImageIO
         makeLocalization(id: "loc-us", locale: "en-US"),
     ]
 
-    let usSet = makeScreenshotSet(id: "set-us", displayType: "APP_IPHONE_67", count: 1)
+    let usSet = makeScreenshotSet(id: "set-us", displayType: "APP_IPHONE_61", count: 1)
     let duo = makeScreenshotSet(id: "duo-us", displayType: "APP_IPHONE_DUO", count: 2)
     #expect(manager.submissionReadiness.fields.first { $0.label == "iPhone Duo Screenshots" }?.required == false)
     #expect(!manager.submissionReadiness.missingRequired.contains { $0.label == "iPhone Duo Screenshots" })
     manager.updateScreenshotCache(
         locale: "en-US",
         sets: [usSet, duo],
-        screenshots: [usSet.id: [makeScreenshot(id: "shot-us", fileName: "us.png")]]
+        screenshots: [usSet.id: [makeScreenshot(id: "shot-us", fileName: "us.png", state: "COMPLETE")],
+                      duo.id: [makeScreenshot(id: "inner", fileName: "inner.png", state: "COMPLETE"),
+                               makeScreenshot(id: "outer", fileName: "outer.png", state: "COMPLETE")]]
     )
 
     manager.selectedScreenshotsLocale = "en-GB"
@@ -323,6 +325,49 @@ import ImageIO
 
     #expect(iphoneField?.value == "1 screenshot(s)")
     #expect(readiness.fields.first { $0.label == "iPhone Duo Screenshots" }?.value == "2 screenshot(s)")
+}
+
+@MainActor
+@Test func screenshotReadinessCountsDeliveredEligibleImagesAcrossPopulatedSets() {
+    let manager = editableScreenshotManager()
+    manager.localizations = [makeLocalization(id: "loc", locale: "de-DE")]
+    let medium = makeScreenshotSet(id: "medium", displayType: "APP_IPHONE_61", count: 8)
+    let large = makeScreenshotSet(id: "large", displayType: "APP_IPHONE_65", count: 1)
+    let legacy = makeScreenshotSet(id: "legacy", displayType: "APP_IPHONE_55", count: 1)
+    let empty = makeScreenshotSet(id: "empty", displayType: "APP_IPHONE_67", count: 5)
+    manager.updateScreenshotCache(locale: "de-DE", sets: [empty, medium, large, legacy], screenshots: [
+        medium.id: ["COMPLETE", "PROCESSING", "FAILED", "AWAITING_UPLOAD", "UPLOAD_COMPLETE"].map {
+            makeScreenshot(id: $0, fileName: "medium.png", state: $0)
+        },
+        large.id: [makeScreenshot(id: "large", fileName: "large.png", templateURL: "https://example.test/large.png")],
+        legacy.id: [makeScreenshot(id: "legacy", fileName: "old.png", state: "COMPLETE")]
+    ])
+    #expect(manager.submissionReadiness.fields.first { $0.label == "iPhone Screenshots" }?.value == "2 screenshot(s)")
+    #expect(manager.submissionReadiness.fields.first { $0.label == "iPad Screenshots" }?.unverified == true)
+
+    manager.updateScreenshotCache(locale: "de-DE", sets: [empty], screenshots: [:])
+    #expect(manager.submissionReadiness.missingRequired.contains { $0.label == "Screenshots" })
+    #expect(manager.submissionReadiness.fields.first { $0.label == "iPhone Screenshots" }?.value == nil)
+}
+
+@MainActor
+@Test func screenshotRequirementsUseOnlyTheProposedBuildsVerifiedDeviceFamilies() throws {
+    let manager = editableScreenshotManager()
+    let universal = try JSONDecoder().decode(ASCBuild.self, from: Data(#"{"id":"31","attributes":{"version":"31"}}"#.utf8))
+    let phone = try JSONDecoder().decode(ASCBuild.self, from: Data(#"{"id":"32","attributes":{"version":"32"}}"#.utf8))
+    manager.verifiedDeviceFamiliesByBuildID = [universal.id: [1, 2], phone.id: [1]]
+    manager.selectedVersionBuild = universal
+    #expect(manager.submissionReadiness.missingRequired.contains { $0.label == "iPad Screenshots" })
+    #expect(!manager.submissionReadiness(for: phone).fields.contains { $0.label == "iPad Screenshots" })
+    #expect(manager.submissionReadiness(for: phone).missingRequired.contains { $0.label == "iPhone Screenshots" })
+    #expect(manager.submissionReadiness(for: nil).fields.first { $0.label == "iPad Screenshots" }?.unverified == true)
+}
+
+@Test func supportsMiddleAndFallbackIPhoneShotDimensions() {
+    #expect(ASCManager.validateDimensions(width: 1206, height: 2622, displayType: "APP_IPHONE_61") == nil)
+    #expect(ASCManager.validateDimensions(width: 2688, height: 1242, displayType: "APP_IPHONE_65") == nil)
+    #expect(ASCManager.validateDimensions(width: 1206, height: 2622, displayType: "APP_IPHONE_65") != nil)
+    #expect(ASCManager.validateDimensions(width: 1284, height: 2778, displayType: "APP_IPHONE_61") != nil)
 }
 
 @MainActor
@@ -417,7 +462,7 @@ import ImageIO
     for (width, height) in [(1320, 2868), (1398, 2853), (0, 0)] {
         #expect(ASCManager.validateDimensions(width: width, height: height, displayType: "APP_IPHONE_DUO") != nil)
     }
-    #expect(ScreenshotDeviceType.types(for: .iOS) == [.iPhone, .iPhoneDuo, .iPad])
+    #expect(ScreenshotDeviceType.types(for: .iOS) == [.iPhone, .iPhone61, .iPhone65, .iPhoneDuo, .iPad])
     #expect(ScreenshotDeviceType.types(for: .macOS) == [.mac])
 }
 
@@ -466,7 +511,7 @@ import ImageIO
         let attributes = resource?["attributes"] as? [String: Any]
         let json: String
         switch (method, path) {
-        case ("GET", "/v1/appStoreVersionLocalizations/locale/appScreenshotSets"):
+        case ("GET", let url) where URLComponents(string: url)?.path == "/v1/appStoreVersionLocalizations/locale/appScreenshotSets":
             json = #"{"data":[]}"#
         case ("POST", "/v1/appScreenshotSets"):
             #expect(attributes?["screenshotDisplayType"] as? String == "APP_IPHONE_DUO")
@@ -571,7 +616,8 @@ private func makeScreenshot(
     fileName: String,
     templateURL: String? = nil,
     width: Int = 400,
-    height: Int = 800
+    height: Int = 800,
+    state: String? = nil
 ) -> ASCScreenshot {
     ASCScreenshot(
         id: id,
@@ -585,7 +631,7 @@ private func makeScreenshot(
                     height: height
                 )
             },
-            assetDeliveryState: nil
+            assetDeliveryState: state.map { .init(state: $0, errors: nil) }
         )
     )
 }

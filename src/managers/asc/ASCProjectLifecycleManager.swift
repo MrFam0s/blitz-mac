@@ -46,8 +46,10 @@ extension ASCManager {
         let trackSlots: [String: [TrackSlot?]]
         let savedTrackState: [String: [TrackSlot?]]
         let screenshotImageCache: [String: NSImage]
-        let appIconStatus: String?
+        let localAppIconStatus: String?
+        let remoteBuildIcon: RemoteBuildIcon?
         let monetizationStatus: String?
+        let privacyPublished: Bool?
         let loadedTabs: Set<AppTab>
         let tabLoadedAt: [AppTab: Date]
         let tabsNeedingRevalidation: Set<AppTab>
@@ -106,8 +108,10 @@ extension ASCManager {
             trackSlots = manager.trackSlots
             savedTrackState = manager.savedTrackState
             screenshotImageCache = manager.screenshotImageCache
-            appIconStatus = manager.appIconStatus
+            localAppIconStatus = manager.localAppIconStatus
+            remoteBuildIcon = manager.remoteBuildIcon
             monetizationStatus = manager.monetizationStatus
+            privacyPublished = manager.privacyPublished
             var cachedLoadedTabs = manager.loadedTabs.intersection(Self.cachedProjectTabs)
             if manager.isLoadingTab[.app] == true || !manager.overviewReadinessLoadingFields.isEmpty
                 || !manager.overviewFailedFields.isEmpty {
@@ -159,8 +163,10 @@ extension ASCManager {
             manager.trackSlots = trackSlots
             manager.savedTrackState = savedTrackState
             manager.screenshotImageCache = screenshotImageCache
-            manager.appIconStatus = appIconStatus
+            manager.localAppIconStatus = localAppIconStatus
+            manager.remoteBuildIcon = remoteBuildIcon
             manager.monetizationStatus = monetizationStatus
+            manager.privacyPublished = privacyPublished
             manager.loadedTabs = loadedTabs
             manager.tabLoadedAt = tabLoadedAt
             manager.loadedProjectId = projectId
@@ -339,19 +345,20 @@ extension ASCManager {
 
     func refreshAppIconStatusIfNeeded(for projectId: String?) {
         guard let projectId, !projectId.isEmpty else { return }
-        if projectId.hasPrefix("asc:") {
-            overviewReadinessLoadingFields.remove("App Icon")
+        // Store-only icons are verified alongside the selected version's build.
+        guard !projectId.hasPrefix("asc:") else { return }
+        guard iconCheckTask == nil else { return }
+        if let iconCheckedAt, Date().timeIntervalSince(iconCheckedAt) < 120 {
+            finishOverviewReadinessLoading(["App Icon"])
             return
         }
-        guard iconCheckTask == nil else { return }
-        if let iconCheckedAt, Date().timeIntervalSince(iconCheckedAt) < 120 { return }
         let revision = projectRevision
         overviewReadinessLoadingFields.insert("App Icon")
         let path = BlitzPaths.projects.appendingPathComponent(projectId).path
         iconCheckTask = Task { [weak self] in
             let status = await ProjectAppIconLoader.loadStatus(for: projectId, projectPath: path)
             guard let self, self.projectRevision == revision, !Task.isCancelled else { return }
-            self.appIconStatus = status
+            self.localAppIconStatus = status
             self.iconCheckedAt = Date()
             self.iconCheckTask = nil
             self.finishOverviewReadinessLoading(["App Icon"])
@@ -457,8 +464,10 @@ extension ASCManager {
         reviewSubmissionItemsBySubmissionId = [:]
         latestSubmissionItems = []
         submissionHistoryEvents = []
-        appIconStatus = nil
+        localAppIconStatus = nil
+        remoteBuildIcon = nil
         monetizationStatus = nil
+        privacyPublished = nil
         trackSlots = [:]
         savedTrackState = [:]
         screenshotImageCache = [:]

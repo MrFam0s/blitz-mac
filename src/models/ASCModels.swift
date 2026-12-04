@@ -96,6 +96,18 @@ struct ASCImageAsset: Codable {
     let width: Int?
     let height: Int?
 
+    var iconDimension: Int? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        return min(width, height)
+    }
+
+    func squareIconURL(dimension: Int) -> URL? {
+        let size = min(dimension, iconDimension ?? dimension)
+        guard let url = renderedURL(width: size, height: size), url.scheme?.lowercased() == "https",
+              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
     func renderedURL(width: Int, height: Int, format: String = "png") -> URL? {
         guard let templateUrl,
               width > 0,
@@ -267,6 +279,8 @@ struct ASCVersionLocalization: Codable, Identifiable {
 
 enum ScreenshotDeviceType: String, CaseIterable, Identifiable {
     case iPhone = "APP_IPHONE_67"
+    case iPhone61 = "APP_IPHONE_61"
+    case iPhone65 = "APP_IPHONE_65"
     case iPhoneDuo = "APP_IPHONE_DUO"
     case iPad = "APP_IPAD_PRO_3GEN_129"
     case mac = "APP_DESKTOP"
@@ -275,7 +289,7 @@ enum ScreenshotDeviceType: String, CaseIterable, Identifiable {
 
     static func types(for platform: ProjectPlatform) -> [Self] {
         switch platform {
-        case .iOS: [.iPhone, .iPhoneDuo, .iPad]
+        case .iOS: [.iPhone, .iPhone61, .iPhone65, .iPhoneDuo, .iPad]
         case .macOS: [.mac]
         }
     }
@@ -371,6 +385,15 @@ struct ASCScreenshot: Codable, Identifiable {
             height: max(1, Int((Double(height) * scale).rounded())),
             format: "png"
         )
+    }
+
+    var isDelivered: Bool {
+        guard !hasError else { return false }
+        if let state = attributes.assetDeliveryState?.state {
+            return state.uppercased() == "COMPLETE"
+        }
+        // A rendered image also proves delivery for older cached responses without a state.
+        return imageURL != nil
     }
 
     var isProcessing: Bool {
@@ -475,7 +498,7 @@ struct ASCBuild: Codable, Identifiable {
     }
 
     func iconURL(dimension: Int = 1024) -> URL? {
-        attributes.iconAssetToken?.renderedURL(width: dimension, height: dimension)
+        attributes.iconAssetToken?.squareIconURL(dimension: dimension)
     }
 }
 
@@ -491,7 +514,7 @@ struct ASCBuildIcon: Decodable, Identifiable {
     }
 
     func imageURL(dimension: Int = 1024) -> URL? {
-        attributes.iconAsset?.renderedURL(width: dimension, height: dimension)
+        attributes.iconAsset?.squareIconURL(dimension: dimension)
     }
 }
 
@@ -767,6 +790,7 @@ struct SubmissionReadiness {
         let value: String?
         let isLoading: Bool
         let loadFailed: Bool
+        let unverified: Bool
         let required: Bool
         let actionUrl: String?  // If set, shows an "Open in ASC" button
         let hint: String?       // Agent-visible guidance for resolving this field
@@ -776,6 +800,7 @@ struct SubmissionReadiness {
             value: String?,
             isLoading: Bool = false,
             loadFailed: Bool = false,
+            unverified: Bool = false,
             required: Bool = true,
             actionUrl: String? = nil,
             hint: String? = nil
@@ -785,20 +810,24 @@ struct SubmissionReadiness {
             self.value = value
             self.isLoading = isLoading
             self.loadFailed = loadFailed
+            self.unverified = unverified
             self.required = required
             self.actionUrl = actionUrl
             self.hint = hint
         }
+
+        var hasCheckedValue: Bool { !isLoading && !loadFailed && !unverified }
     }
 
     var fields: [FieldStatus]
 
     var isComplete: Bool {
-        fields.filter(\.required).allSatisfy { !$0.isLoading && !$0.loadFailed && $0.value != nil && !($0.value!.isEmpty) }
+        !fields.contains(where: \.unverified)
+            && fields.filter(\.required).allSatisfy { $0.hasCheckedValue && !($0.value ?? "").isEmpty }
     }
 
     var missingRequired: [FieldStatus] {
-        fields.filter { $0.required && !$0.isLoading && !$0.loadFailed && ($0.value == nil || $0.value!.isEmpty) }
+        fields.filter { $0.required && $0.hasCheckedValue && ($0.value ?? "").isEmpty }
     }
 }
 

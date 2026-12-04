@@ -564,6 +564,11 @@ extension MCPExecutor {
                           build.attributes.version == metadata.buildNumber else {
                         throw BuildArtifactMetadata.ValidationError(message: L10n.tr("The processed build identity does not match the uploaded app, version, build number and platform. It was not attached."))
                     }
+                    if let families = metadata.deviceFamilies {
+                        await MainActor.run {
+                            appStateRef.ascManager.verifiedDeviceFamiliesByBuildID[build.id] = families
+                        }
+                    }
                     try await requireCurrentPipelineTarget(target)
                     if let version = target.version {
                         let versions = try await target.service.fetchAppStoreVersions(appId: target.appID)

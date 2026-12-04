@@ -1,6 +1,28 @@
 import Foundation
 
 extension ASCManager {
+    func readinessAgentPrompt(for field: SubmissionReadiness.FieldStatus, localProjectId: String?) -> String? {
+        guard let app, loadedProjectId == (localProjectId ?? "asc:\(app.bundleId)") else { return nil }
+        var lines = ["Resolve only the \(field.label) field for Apple app ID \(app.id), bundle ID \(app.bundleId)."]
+        if let version = selectedVersion {
+            lines.append("Selected Store version: \(version.attributes.versionString) (\(version.id)), platform \(version.attributes.platform ?? "unconfirmed").")
+        }
+        if let build = selectedVersionBuild {
+            lines.append("Attached build: \(build.attributes.version) (\(build.id)).")
+        }
+        if let localProjectId {
+            lines.append("Blitz project ID: \(localProjectId).")
+        } else {
+            lines.append("This Store app has no linked local project. Obtain product evidence from a verified source or the user.")
+        }
+        lines.append("Read .agents/skills/blitz-release/SKILL.md. Use the local Blitz tools (Codex MCP server `blitz_macos`) or the bundled `~/.blitz/bin/asc` CLI. Verify the app ID and bundle ID before changes. This field correction does not authorize submission.")
+        if field.label == "Content Rights" {
+            lines.append("Read the current declaration with `~/.blitz/bin/asc apps content-rights view --app \(TerminalLauncher.shellQuote(app.id))`. Verify third-party content and its licensing against the app's evidence; ask the user if the answer is unclear. Read the field back after an authorized change.")
+        }
+        if let hint = field.hint { lines.append(hint) }
+        return lines.joined(separator: "\n")
+    }
+
     /// ASC returns an age rating declaration object with nil fields by default.
     /// Submitting with nil fields later causes a 409.
     var ageRatingIsConfigured: Bool {
@@ -48,6 +70,10 @@ extension ASCManager {
     }
 
     var submissionReadiness: SubmissionReadiness {
+        submissionReadiness(for: selectedVersionBuild)
+    }
+
+    func submissionReadiness(for build: ASCBuild?) -> SubmissionReadiness {
         let localization = primaryVersionLocalization()
         let appInfoLocalization = primaryAppInfoLocalization()
         let review = reviewDetail
@@ -57,12 +83,6 @@ extension ASCManager {
         let readinessScreenshotSets = readinessLocale.map(screenshotSetsForLocale) ?? []
         let readinessScreenshots = readinessLocale.map(screenshotsForLocale) ?? [:]
 
-        let macScreenshots = readinessScreenshotSets.first { $0.attributes.screenshotDisplayType == "APP_DESKTOP" }
-        let isMacApp = releasePlatform == .macOS
-        let iphoneScreenshots = readinessScreenshotSets.first { $0.attributes.screenshotDisplayType == "APP_IPHONE_67" }
-        let duoScreenshots = readinessScreenshotSets.first { $0.attributes.screenshotDisplayType == ScreenshotDeviceType.iPhoneDuo.rawValue }
-        let ipadScreenshots = readinessScreenshotSets.first { $0.attributes.screenshotDisplayType == "APP_IPAD_PRO_3GEN_129" }
-
         let privacyUrl: String? = app.map {
             "https://appstoreconnect.apple.com/apps/\($0.id)/distribution/privacy"
         }
@@ -71,6 +91,7 @@ extension ASCManager {
             label: String,
             value: String?,
             required: Bool = true,
+            unverified: Bool = false,
             actionUrl: String? = nil,
             hint: String? = nil
         ) -> SubmissionReadiness.FieldStatus {
@@ -79,6 +100,7 @@ extension ASCManager {
                 value: value,
                 isLoading: overviewReadinessLoadingFields.contains(label) && (value == nil || value?.isEmpty == true),
                 loadFailed: overviewFailedFields.contains(label),
+                unverified: unverified,
                 required: required,
                 actionUrl: actionUrl,
                 hint: hint
@@ -112,34 +134,55 @@ extension ASCManager {
             fields.append(readinessField(label: "Demo Account Password", value: review?.attributes.demoAccountPassword))
         }
 
-        fields.append(readinessField(label: "App Icon", value: appIconStatus))
+        fields.append(readinessField(label: "App Icon", value: appIconStatus,
+                                     unverified: usesRemoteAppIcon && remoteAppIconURL == nil))
 
-        func validCount(for set: ASCScreenshotSet?) -> Int {
-            guard let set else { return 0 }
-            if let screenshots = readinessScreenshots[set.id] {
-                return screenshots.filter { !$0.hasError }.count
+        func screenshotValue(for types: Set<ScreenshotDeviceType>) -> String? {
+            let count = readinessScreenshotSets.reduce(0) { total, set in
+                guard let type = ScreenshotDeviceType(rawValue: set.attributes.screenshotDisplayType),
+                      types.contains(type) else { return total }
+                return total + (readinessScreenshots[set.id] ?? []).filter(\.isDelivered).count
             }
-            return set.attributes.screenshotCount ?? 0
+            return count > 0 ? "\(count) screenshot(s)" : nil
         }
 
-        if isMacApp {
-            let macCount = validCount(for: macScreenshots)
-            fields.append(readinessField(label: "Mac Screenshots", value: macCount > 0 ? "\(macCount) screenshot(s)" : nil))
+        if releasePlatform == .macOS {
+            fields.append(readinessField(label: "Mac Screenshots", value: screenshotValue(for: [.mac])))
         } else {
-            let iphoneCount = validCount(for: iphoneScreenshots)
-            let ipadCount = validCount(for: ipadScreenshots)
-            fields.append(readinessField(label: "iPhone Screenshots", value: iphoneCount > 0 ? "\(iphoneCount) screenshot(s)" : nil))
-            let duoCount = validCount(for: duoScreenshots)
-            fields.append(readinessField(
-                label: "iPhone Duo Screenshots", value: duoCount > 0 ? "\(duoCount) screenshot(s)" : nil,
-                required: false,
-                hint: "Starting in April 2027, Apple requires iPhone Duo screenshots for apps built with the iOS 27.1 SDK or later."
-            ))
-            fields.append(readinessField(label: "iPad Screenshots", value: ipadCount > 0 ? "\(ipadCount) screenshot(s)" : nil))
+            let phone = screenshotValue(for: [.iPhone61, .iPhone65, .iPhone])
+            let pad = screenshotValue(for: [.iPad])
+            let families = build.flatMap { verifiedDeviceFamiliesByBuildID[$0.id] }
+
+            // Apple doesn't expose UIDeviceFamily on build resources. A source project's
+            // current settings may describe a different binary from the one uploaded.
+            if families == nil && phone == nil && pad == nil {
+                fields.append(readinessField(label: "Screenshots", value: nil))
+            }
+            let familyHint = "App Store Connect does not report UIDeviceFamily. Check the selected build's IPA to determine which device screenshots are required."
+            if families?.contains(1) != false {
+                fields.append(readinessField(label: "iPhone Screenshots", value: phone,
+                                             required: families?.contains(1) == true,
+                                             unverified: families == nil && phone == nil,
+                                             hint: families == nil && phone == nil ? familyHint : nil))
+                fields.append(readinessField(
+                    label: "iPhone Duo Screenshots", value: screenshotValue(for: [.iPhoneDuo]),
+                    required: false,
+                    hint: "Starting in April 2027, Apple requires iPhone Duo screenshots for apps built with the iOS 27.1 SDK or later."
+                ))
+            }
+            if families?.contains(2) != false {
+                fields.append(readinessField(label: "iPad Screenshots", value: pad,
+                                             required: families?.contains(2) == true,
+                                             unverified: families == nil && pad == nil,
+                                             hint: families == nil && pad == nil ? familyHint : nil))
+            }
         }
 
         fields.append(contentsOf: [
-            readinessField(label: "Privacy Nutrition Labels", value: nil, required: false, actionUrl: privacyUrl),
+            readinessField(label: "Privacy Nutrition Labels",
+                           value: privacyPublished == true ? "Published" : nil,
+                           unverified: privacyPublished == nil,
+                           actionUrl: privacyUrl),
             readinessField(label: "Build", value: selectedVersionBuild?.attributes.version),
         ])
 

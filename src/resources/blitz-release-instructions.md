@@ -4,6 +4,16 @@ Diese Wege ersetzen ältere allgemeine Einreichungsanweisungen (MCP-Vorschau,
 direktes `asc submit` oder direkte API). Projektspezifische Identitäten,
 Versions-, Test- und Buildregeln gelten weiterhin.
 
+Für Fragen zu einzelnen Angaben in App Store Connect nutze den Skill
+`blitz-release`. Die lokale Blitz-Anbindung heißt in Codex `blitz_macos`.
+Auch wenn der Chat keine passenden MCP-Werkzeuge anzeigt oder die App nur per
+CLI angelegt wurde, steht die mitgelieferte `~/.blitz/bin/asc` zur Verfügung.
+Prüfe mit der bestätigten App-ID direkt bei Apple. Für **Inhaltsrechte
+(Content Rights)** lautet der Leseaufruf
+`~/.blitz/bin/asc apps content-rights view --app APP_ID`. Bei einem Prüfauftrag
+berichte den gespeicherten Wert oder die offene Angabe. Änderungen setzen einen
+entsprechenden Auftrag und belegte Rechte an den verwendeten Inhalten voraus.
+
 `blitz-neo release --help` und die eigenständigen `asc`-Befehle funktionieren
 bei geschlossener App. Erst wenn ein Release-Befehl die lokale Verbindung
 benötigt, prüft die CLI, ob Blitz Neo läuft. Sie nutzt die laufende App oder

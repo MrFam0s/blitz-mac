@@ -6,30 +6,27 @@
 
 This project is opened in **Blitz Neo**, a native macOS iOS/macOS development IDE with integrated simulator streaming. The user sees Build, Release, Insights, Testflight tab groups, and can see simulator view in Build>Simulator tab.
 
-### MCP Servers
+### Blitz Neo tools
 
-Two MCP servers are configured in `.mcp.json`:
-
-- **`blitz-macos`** — Controls the Blitz Neo app: project state, tab navigation, App Store Connect forms, build pipeline, settings.
+- **`blitz_macos` in Codex, `blitz-macos` in Claude Code** — The local App Store Connect integration for project state, tab navigation, Store forms, the build pipeline and settings.
 - **`blitz-iphone`** — Controls the iOS device/simulator: tap, swipe, type, screenshots, UI hierarchy. See [iPhone MCP docs](https://github.com/blitzdotdev/iPhone-mcp).
 - **`asc` CLI** — A bundled Go binary at `~/.blitz/bin/asc` for direct App Store Connect API access. Shares credentials with Blitz Neo MCP tools automatically (no separate login needed).
 
-### MCP Tools vs `asc` CLI vs Direct API Calls
+### App Store Connect operations
 
-**Priority order: MCP tools → `asc` CLI → direct API calls (last resort).**
-
-**Default to MCP tools** for common workflows — they are opinionated, safe, and integrate with Blitz Neo's UI (approval prompts, progress tracking, form validation). **When MCP tools don't cover an operation, use `asc` CLI** — it has 60+ subcommands covering nearly every ASC API endpoint and handles JWT auth, pagination, and retries. **Direct API calls (python scripts, curl to api.appstoreconnect.apple.com, urllib) should be an absolute last resort** — only when both MCP tools AND `asc` CLI genuinely cannot accomplish the task. Before writing any script, run `asc --help` and `asc <command> --help` to confirm the CLI doesn't already support it.
-
-**Use MCP tools for:** filling ASC forms (`asc_fill_form`), reading tab/app state (`get_tab_state`), the build pipeline (`app_store_setup_signing` → `app_store_build` → `app_store_upload`), creating IAPs/subscriptions, setting prices, managing screenshots, and submitting for review.
-
-**Use `asc` CLI for:** listing builds (`asc builds list`), TestFlight beta management (`asc testflight`), certificate/profile inspection (`asc certificates list`, `asc profiles list`), analytics & finance reports (`asc analytics`, `asc finance`), release management (`asc releases`), submission management (`asc submit create`, `asc submit cancel`), custom product pages (`asc product-pages`), Xcode Cloud (`asc xcode-cloud`), Game Center, offer codes, bulk localization updates, and any ASC operation without a dedicated MCP tool.
+Use the `blitz-release` skill for Store metadata checks, corrections and releases.
+The bundled `~/.blitz/bin/asc` can read an individual Store field by verified app
+ID even if the terminal chat exposes no matching MCP tool. For **Content Rights
+(Inhaltsrechte)** use `~/.blitz/bin/asc apps content-rights view --app APP_ID`.
+The skill covers the exact-command network request and how to verify an authorized
+correction. For submission, use the guarded `~/.blitz/bin/blitz-neo release` workflow.
 
 | Task | MCP (preferred) | `asc` CLI (fallback) |
 |---|---|---|
-| Set app information metadata | `asc_fill_form` tab="appInformation" | `asc metadata update --locale en-US ...` |
+| Set app information metadata | `asc_fill_form` tab="appInformation" | `asc metadata push` with the verified target and localizations from `blitz-release` |
 | Check submission readiness | `get_tab_state` tab="ascOverview" | `asc versions list` + manual checks |
 | Create subscription | `asc_create_subscription` (one call) | `asc subscriptions create` + localization + pricing (3 steps) |
-| Cancel stuck submission | N/A | `asc submit cancel --id "..."` |
+| Reconcile an uncertain submission | `release_status` | `~/.blitz/bin/blitz-neo release status` with the original operation and account |
 | List all builds | `get_tab_state` tab="builds" | `asc builds list --app APP_ID --paginate` |
 | Add beta testers | N/A | `asc testflight testers add --app APP_ID --email EMAIL --group GROUP_ID` |
 | Upload IPA | `app_store_upload` with explicit `ipaPath` | `asc builds upload --app APP_ID --ipa ./app.ipa` |
@@ -116,7 +113,7 @@ Legacy aliases accepted: `storeListing`, `appDetails`
 
 ### asc_open_submit_preview
 
-No arguments. Checks all required fields and either opens the Submit for Review modal or returns missing fields.
+Pass the verified `expectedTarget` from `get_release_context`. Opens the Submit for Review modal or returns missing fields.
 
 ### app_store_setup_signing
 
@@ -189,13 +186,13 @@ Create an auto-renewable subscription. Creates or reuses a subscription group.
     - `asc_fill_form` tab `"monetization"` — isFree (use `asc_set_app_price` for paid pricing)
     - `asc_fill_form` tab `"review.ageRating"` — set all applicable content descriptors
     - `asc_fill_form` tab `"review.contact"` — contactFirstName, contactLastName, contactEmail, contactPhone
-    - Screenshots: `screenshots_switch_localization` → `screenshots_put_track_slot` / `screenshots_remove_track_slot` / `screenshots_reorder_track` → `screenshots_save` for APP_IPHONE_67, APP_IPHONE_DUO or APP_IPAD_PRO_3GEN_129 (iOS), or APP_DESKTOP (macOS). Outer and inner Duo captures share one APP_IPHONE_DUO track per localization, in their original pixel dimensions.
+    - Screenshots: `screenshots_switch_localization` → `screenshots_put_track_slot` / `screenshots_remove_track_slot` / `screenshots_reorder_track` → `screenshots_save` for APP_IPHONE_61, APP_IPHONE_65, APP_IPHONE_67, APP_IPHONE_DUO or APP_IPAD_PRO_3GEN_129 (iOS), or APP_DESKTOP (macOS). Outer and inner Duo captures share one APP_IPHONE_DUO track per localization, in their original pixel dimensions.
     - Re-check `get_tab_state` tab `"ascOverview"` to confirm all required fields are filled
-3. **Manual step:** Tell the user to set Privacy Nutrition Labels manually in [App Store Connect](https://appstoreconnect.apple.com) — this is not exposed in Apple's REST API
+3. Use the bundled `asc-privacy-nutrition-labels` skill when the app's privacy declaration needs work.
 4. `app_store_setup_signing` teamId=YOUR_TEAM_ID (one-time per bundle ID)
 5. `app_store_build`
 6. `app_store_upload`
-7. `asc_open_submit_preview` — fix any flagged missing fields, then submit
+7. Follow `blitz-release` to prepare, validate and, when authorized, submit the exact version and build. Read back the operation status.
 
 ### TestFlight identity and distribution
 

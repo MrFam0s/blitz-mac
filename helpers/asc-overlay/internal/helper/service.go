@@ -71,7 +71,7 @@ func (s *Service) Handle(ctx context.Context, request Request) Response {
 		return Response{
 			ID: request.ID,
 			Result: PingResult{
-				Capabilities:    []string{"release.chinaCompliance", "store.chinaForms", "web.session.check"},
+				Capabilities:    []string{"release.chinaCompliance", "store.chinaForms", "store.privacyPublication", "web.session.check"},
 				ProtocolVersion: ProtocolVersion,
 				Version:         s.version,
 				SessionOpen:     s.hasSession(),
@@ -119,6 +119,13 @@ func (s *Service) Handle(ctx context.Context, request Request) Response {
 		if err != nil {
 			return newErrorResponse(request.ID, CodeInternalError, "release readiness unavailable", nil)
 		}
+		return Response{ID: request.ID, Result: result}
+	case "store.privacyPublication":
+		var p struct{ AppID, BundleID string }
+		if decodeParams(request.Params, &p) != nil || !releaseResourceID.MatchString(p.AppID) || p.BundleID == "" {
+			return newErrorResponse(request.ID, CodeInvalidRequest, "invalid privacy publication target", nil)
+		}
+		result := storePrivacyPublication(ctx, p.AppID, p.BundleID)
 		return Response{ID: request.ID, Result: result}
 	case "store.chinaForms.get", "store.chinaForms.set":
 		var params chinaFormParams

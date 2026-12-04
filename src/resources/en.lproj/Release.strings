@@ -497,6 +497,7 @@
 "Verwende den ursprünglichen Dateinamen der .p8-Datei, damit Blitz Neo die Schlüssel-ID erkennen kann." = "Use the original .p8 filename so Blitz Neo can detect its key ID.";
 "Verwendet nicht ausgenommene Verschlüsselung" = "Uses non-exempt encryption";
 "Veröffentlicht" = "Released";
+"Datenschutzangaben veröffentlicht" = "Published";
 "Veröffentlichung ausstehend" = "Pending Release";
 "Veröffentlichung: automatisch nach Apples Freigabe" = "Release: automatically after Apple approval";
 "Veröffentlichung: manuell nach Apples Freigabe" = "Release: manually after Apple approval";
@@ -652,3 +653,8 @@
 "Apples Versionsstatus und der Status der zugehörigen Einreichung widersprechen sich. Aktualisiere beide, bevor du daraus den nächsten Schritt ableitest." = "Apple’s version status and the associated submission status conflict. Refresh both before deciding the next step.";
 "Das Duo-Bild konnte nicht als deckendes PNG gespeichert werden." = "The Duo image could not be saved as an opaque PNG.";
 "Der Duo-Screenshot enthält transparente Pixel. Exportiere ihn mit einem deckenden Hintergrund." = "The Duo screenshot contains transparent pixels. Export it with an opaque background.";
+"Symbol im Build vorhanden" = "Icon included in build";
+"Nicht bestätigt" = "Unverified";
+"App Store Connect meldet die Gerätefamilie nicht. Welche Screenshots erforderlich sind, steht in der IPA des gewählten Builds (UIDeviceFamily)." = "App Store Connect does not report the device family. The selected build’s IPA identifies which screenshots are required (UIDeviceFamily).";
+"1179×2556 oder 1206×2622 (Hoch- oder Querformat)" = "1179×2556 or 1206×2622 (portrait or landscape)";
+"1242×2688 oder 1284×2778 (Hoch- oder Querformat)" = "1242×2688 or 1284×2778 (portrait or landscape)";

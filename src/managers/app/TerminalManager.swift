@@ -39,6 +39,12 @@ struct TerminalOpeningOptions {
         self.resumeLastSession = agent == .codex && directory != nil
     }
 
+    // The shared workspace provides Blitz routing for an unlinked Store app or the dashboard.
+    // It is only a working directory, never a project identifier for Codex resume.
+    static func workingDirectory(for projectPath: String?, agentSession: Bool = true) -> String {
+        projectPath ?? (agentSession ? BlitzPaths.mcps.path : FileManager.default.homeDirectoryForCurrentUser.path)
+    }
+
     static func canonicalProjectDirectory(_ path: String?) -> String? {
         guard let path, !path.isEmpty else { return nil }
         let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
@@ -96,12 +102,8 @@ final class TerminalSession: Identifiable {
         termView.onProcessTerminated = { _ in onTerminated(sessionId) }
         termView.onTitleChanged = { newTitle in onTitleChanged(sessionId, newTitle) }
 
-        let cwd: String
-        if let path = projectPath, FileManager.default.fileExists(atPath: path) {
-            cwd = path
-        } else {
-            cwd = FileManager.default.homeDirectoryForCurrentUser.path
-        }
+        let directory = projectPath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+        let cwd = TerminalOpeningOptions.workingDirectory(for: directory, agentSession: startupProcess != nil)
 
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         var env = ProcessInfo.processInfo.environment
@@ -113,7 +115,7 @@ final class TerminalSession: Identifiable {
         }
         env["TERM"] = "xterm-256color"
         let authEnvironment = ASCAuthBridge().environmentOverrides(
-            forLaunchPath: projectPath,
+            forLaunchPath: startupProcess == nil ? projectPath : cwd,
             baseEnvironment: env
         )
         for (key, value) in authEnvironment {

@@ -17,6 +17,7 @@ struct ASCOverviewCacheEntry: Codable {
     let screenshotSets: [String: [ASCScreenshotSet]]
     let screenshots: [String: [String: [ASCScreenshot]]]
     let selectedBuild: ASCBuild?
+    let selectedBuildDeviceFamilies: Set<Int>?
     let resolvedFields: Set<String>
 
     @MainActor
@@ -34,10 +35,11 @@ struct ASCOverviewCacheEntry: Codable {
         screenshotSets = manager.screenshotSetsByLocale
         screenshots = manager.screenshotsByLocale
         selectedBuild = manager.selectedVersionBuild
+        selectedBuildDeviceFamilies = manager.selectedVersionBuild.flatMap { manager.verifiedDeviceFamiliesByBuildID[$0.id] }
         resolvedFields = manager.overviewResolvedFields
             .subtracting(ASCManager.overviewReviewFieldLabels)
             .subtracting(ASCManager.overviewPricingFieldLabels)
-            .subtracting(["App Icon"])
+            .subtracting(["App Icon", "Privacy Nutrition Labels"])
     }
 
     @MainActor
@@ -59,6 +61,9 @@ struct ASCOverviewCacheEntry: Codable {
         manager.screenshotSetsByLocale = screenshotSets
         manager.screenshotsByLocale = screenshots
         manager.selectedVersionBuild = selectedBuild
+        if let selectedBuild, let selectedBuildDeviceFamilies {
+            manager.verifiedDeviceFamiliesByBuildID[selectedBuild.id] = selectedBuildDeviceFamilies
+        }
         manager.overviewResolvedFields = resolvedFields
         manager.overviewReadinessLoadingFields = ASCManager.overviewAllFields.subtracting(resolvedFields)
         manager.overviewCacheDate = savedAt

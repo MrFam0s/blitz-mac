@@ -31,7 +31,7 @@ extension SubmissionReadiness {
     func isComplete(selectingBuild build: ASCBuild?) -> Bool {
         fields.filter(\.required).allSatisfy { field in
             if field.label == "Build", build != nil { return true }
-            return !field.isLoading && !field.loadFailed && !(field.value ?? "").isEmpty
+            return field.hasCheckedValue && !(field.value ?? "").isEmpty
         }
     }
 }

@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="blitz-asc-smoke-") as isolated:
     ping, cli = results["ping"], results["cli"]
     require("web.session.check" in ping.get("capabilities", []), "ASC helper lacks the read-only Apple session check")
     require("release.chinaCompliance" in ping.get("capabilities", []), "ASC helper lacks regional release readiness")
+    require("store.privacyPublication" in ping.get("capabilities", []), "ASC helper lacks the privacy publication check")
     require("store.chinaForms" in ping.get("capabilities", []), "ASC helper lacks provider-bound China declarations")
     require(ping["protocolVersion"] == "1" and not ping["sessionOpen"], "Unexpected protocol/session")
     require(ping["version"].startswith(version + " ") and commit in ping["version"], "ASC pin mismatch")

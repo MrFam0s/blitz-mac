@@ -109,9 +109,9 @@ struct ProjectAgentConfigService {
         }
     }
 
-    func ensureGlobalMCPConfigs(whitelistBlitzMCP: Bool = true, allowASCCLICalls: Bool = false) {
+    func ensureGlobalMCPConfigs(whitelistBlitzMCP: Bool = true, allowASCCLICalls: Bool = false,
+                                in mcpsDir: URL = BlitzPaths.mcps) {
         let fm = FileManager.default
-        let mcpsDir = BlitzPaths.mcps
 
         try? fm.createDirectory(at: mcpsDir, withIntermediateDirectories: true)
 
@@ -136,7 +136,6 @@ struct ProjectAgentConfigService {
             ]
         )
 
-        let claudeMd = mcpsDir.appendingPathComponent("CLAUDE.md")
         let claudeMdContent = """
         # Blitz Neo — Global Agent Context
 
@@ -155,20 +154,16 @@ struct ProjectAgentConfigService {
           Parameters: `issuerId` (string), `privateKeyPath` (string, absolute path to .p8 file),
           `keyId` (optional string).
         """
-        try? claudeMdContent.write(to: claudeMd, atomically: true, encoding: .utf8)
-
-        let skillDirectories = ProjectSkillRoot.allCases.map {
-            mcpsDir.appendingPathComponent($0.rawValue).appendingPathComponent("skills")
+        do {
+            // Store-only apps use this workspace. Make routing and the release
+            // skill available before a terminal can launch its agent.
+            try prepareBundledReleaseSkill(projectDir: mcpsDir, updatingClaudeGuide: { $0 ?? claudeMdContent })
+        } catch {
+            print("[ProjectAgentConfigService] Shared terminal instructions not installed: \(error.localizedDescription)")
         }
-
-        DispatchQueue.global(qos: .utility).async {
-            for skillsDir in skillDirectories {
-                try? fm.createDirectory(at: skillsDir, withIntermediateDirectories: true)
-            }
-
-            if let bundledSkillsDir = Self.bundledProjectSkillsDirectory() {
-                Self.syncSkillDirectories(from: bundledSkillsDir, into: skillDirectories, using: fm)
-            }
+        if let source = Self.bundledProjectSkillsDirectory() {
+            Self.syncSkillDirectories(from: source, into: projectSkillDirectories(projectDir: mcpsDir),
+                                      using: fm, excluding: ["blitz-release", "asc-iap-attach"])
         }
     }
 

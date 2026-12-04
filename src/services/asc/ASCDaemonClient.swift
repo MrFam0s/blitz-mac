@@ -220,6 +220,14 @@ actor ASCDaemonClient {
         return (result.exitCode, result.stdout ?? "", result.stderr ?? "")
     }
 
+    func privacyPublication(appID: String, bundleID: String) async throws -> Bool? {
+        struct Result: Decodable { let published: Bool? }
+        let result: Result = try await send(method: "store.privacyPublication",
+            params: ["appId": appID, "bundleId": bundleID],
+            on: ensureProcessRunning(), responseTimeoutSeconds: 25)
+        return result.published
+    }
+
     func chinaForms(writing: Bool, params: [String: Any]) async throws -> Data {
         let result: [String: AnyCodable] = try await send(
             method: writing ? "store.chinaForms.set" : "store.chinaForms.get", params: params,

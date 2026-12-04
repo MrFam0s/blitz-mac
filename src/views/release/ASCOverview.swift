@@ -125,11 +125,7 @@ struct ASCOverview: View {
     private var appIdentity: some View {
         if let app = asc.app {
             HStack(spacing: 10) {
-                if let project = appState.activeProject {
-                    ProjectAppIconView(project: project, size: 32, cornerRadius: 7) {
-                        fallbackAppIcon(name: app.name)
-                    }
-                } else {
+                ASCReleaseAppIcon(appState: appState, size: 32, cornerRadius: 7) {
                     fallbackAppIcon(name: app.name)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -187,7 +183,7 @@ struct ASCOverview: View {
 
     // MARK: - 1. Listing Health
 
-    private enum ListingHealthKind { case missing, short, complete, optimized }
+    private enum ListingHealthKind { case missing, short, complete, optimized, unverified }
 
     private struct ListingHealthRow: Identifiable {
         let id: String
@@ -267,7 +263,7 @@ struct ASCOverview: View {
                 id: "icon",
                 label: "App Icon",
                 value: asc.appIconStatus,
-                kind: asc.appIconStatus == nil ? .missing : .complete
+                kind: asc.appIconStatus == nil ? (asc.usesRemoteAppIcon ? .unverified : .missing) : .complete
             ),
         ]
     }
@@ -307,7 +303,7 @@ struct ASCOverview: View {
         let missing = rows.filter { $0.kind == .missing }.count
         let short = rows.filter { $0.kind == .short }.count
         if missing == 0 && short == 0 {
-            return L10n.tr("Vollständig")
+            return rows.contains { $0.kind == .unverified } ? L10n.tr("Nicht bestätigt") : L10n.tr("Vollständig")
         }
         var parts: [String] = []
         if missing > 0 { parts.append(L10n.tr("\(missing) fehlen")) }
@@ -343,6 +339,8 @@ struct ASCOverview: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .optimized:
             Image(systemName: "sparkles").foregroundStyle(.blue)
+        case .unverified:
+            Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
         }
     }
 
@@ -352,6 +350,7 @@ struct ASCOverview: View {
         case .short: return L10n.tr("Kurz")
         case .complete: return L10n.tr("Vollständig")
         case .optimized: return L10n.tr("Optimiert")
+        case .unverified: return L10n.tr("Nicht bestätigt")
         }
     }
 
@@ -391,6 +390,9 @@ struct ASCOverview: View {
             } else if field.isLoading {
                 ProgressView().controlSize(.small)
                 Text(BlitzDisplayText.fieldLabel(field.label)).font(.callout).foregroundStyle(.secondary)
+            } else if field.unverified {
+                Image(systemName: "questionmark.circle").foregroundStyle(.secondary).font(.callout)
+                Text(BlitzDisplayText.fieldLabel(field.label)).font(.callout)
             } else if field.required && (field.value == nil || field.value!.isEmpty) {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red).font(.callout)
                 Text(BlitzDisplayText.fieldLabel(field.label)).font(.callout).foregroundStyle(.red)
@@ -427,19 +429,27 @@ struct ASCOverview: View {
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             } else if field.isLoading {
                 Text(L10n.tr("Wird geladen …")).font(.callout).foregroundStyle(.secondary)
-            } else if let url = field.actionUrl, let nsUrl = URL(string: url) {
-                if field.label != "Privacy Nutrition Labels" {
-                    Button {
-                        launchAIFixForField(field)
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "sparkles")
-                            Text(L10n.tr("Ergänzen"))
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+            } else if field.label == "Privacy Nutrition Labels" {
+                Text(field.unverified ? L10n.tr("Nicht bestätigt") :
+                        (field.value == nil ? L10n.tr("Nicht veröffentlicht") : L10n.tr("Veröffentlicht")))
+                    .font(.callout).foregroundStyle(.secondary)
+                if let url = field.actionUrl.flatMap(URL.init(string:)) {
+                    Button(L10n.tr("Im Browser öffnen")) { NSWorkspace.shared.open(url) }
+                        .buttonStyle(.bordered).controlSize(.small)
                 }
+            } else if field.unverified {
+                Text(L10n.tr("Nicht bestätigt")).font(.callout).foregroundStyle(.secondary)
+            } else if let url = field.actionUrl, let nsUrl = URL(string: url) {
+                Button {
+                    launchAIFixForField(field)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "sparkles")
+                        Text(L10n.tr("Ergänzen"))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 Button(L10n.tr("Im Browser öffnen")) {
                     NSWorkspace.shared.open(nsUrl)
                 }
@@ -618,12 +628,9 @@ struct ASCOverview: View {
 
     /// Flatten all screenshots for the primary locale into a single preview row.
     private var screenshotsForPreview: [ASCScreenshot] {
-        let locale = asc.primaryAppInformationLocale()
-            ?? asc.screenshotsByLocale.keys.first
-        guard let locale,
-              let setMap = asc.screenshotsByLocale[locale] else { return [] }
-        // Preserve a stable order by iterating over the known sets for the locale.
-        let sets = asc.screenshotSetsByLocale[locale] ?? []
+        guard let locale = asc.primaryVersionLocalization()?.attributes.locale else { return [] }
+        let setMap = asc.screenshotsForLocale(locale)
+        let sets = asc.screenshotSetsForLocale(locale)
         var result: [ASCScreenshot] = []
         for set in sets {
             if let shots = setMap[set.id] { result.append(contentsOf: shots) }
@@ -784,20 +791,9 @@ struct ASCOverview: View {
     // MARK: - Shared helpers
 
     private func launchAIFixForField(_ field: SubmissionReadiness.FieldStatus) {
-        guard let appId = asc.app?.id else { return }
-
-        let prompt: String
-        if let hint = field.hint {
-            prompt = "Fix the \"\(field.label)\" submission readiness issue for app \(appId): \(hint)"
-        } else {
-            prompt = "Fix the \"\(field.label)\" submission readiness issue for app \(appId). "
-                + "This field is currently missing or incomplete. Use the App Store Connect MCP tools to resolve it."
-        }
-
-        var projectPath: String? = nil
-        if let projectId = asc.loadedProjectId {
-            projectPath = ProjectStorage().baseDirectory.appendingPathComponent(projectId).path
-        }
+        let project = appState.activeProject
+        guard let prompt = asc.readinessAgentPrompt(for: field, localProjectId: project?.id) else { return }
+        let projectPath = project?.path
 
         let settings = SettingsService.shared
         let agent = AIAgent(rawValue: settings.defaultAgentCLI) ?? .claudeCode

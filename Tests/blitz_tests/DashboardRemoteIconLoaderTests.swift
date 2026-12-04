@@ -139,3 +139,18 @@ private func iconResponse(url: URL, status: Int) -> HTTPURLResponse {
     #expect(loader.image === current)
     #expect(cache.entry(for: oldURL) == nil)
 }
+
+@MainActor
+@Test func switchingToAnUncachedBuildIconDoesNotDisplayThePreviousURLOnFailure() async throws {
+    let cache = DashboardRemoteIconCache()
+    let previous = try #require(URL(string: "https://example.invalid/previous.png"))
+    let next = try #require(URL(string: "https://example.invalid/next.png"))
+    let image = try #require(NSImage(data: remoteIconPNG(pixels: 64)))
+    cache.store(image, for: previous, revision: 0)
+    let loader = DashboardRemoteIconLoader { _ in throw URLError(.notConnectedToInternet) }
+    await loader.load(url: previous, refreshRevision: 0, cache: cache)
+    #expect(loader.image === image)
+    await loader.load(url: next, refreshRevision: 0, cache: cache)
+    #expect(loader.image == nil)
+    #expect(cache.entry(for: previous)?.image === image)
+}

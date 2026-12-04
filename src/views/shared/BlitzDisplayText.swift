@@ -75,6 +75,8 @@ enum BlitzDisplayText {
             let labels: [String: L10n.Message] = ["DOES_NOT_USE_THIRD_PARTY_CONTENT": "Keine Inhalte Dritter",
                     "USES_THIRD_PARTY_CONTENT": "Inhalte Dritter mit Nutzungsrechten"]
             return labels[value].map(L10n.tr) ?? value
+        case "Privacy Nutrition Labels" where value == "Published": return L10n.tr("Datenschutzangaben veröffentlicht")
+        case "App Icon" where value == "Build icon": return L10n.tr("Symbol im Build vorhanden")
         case "Age Rating", "App Icon", "Pricing":
             let labels: [String: L10n.Message] = ["Configured": "Eingerichtet", "Set": "Festgelegt", "Free": "Kostenlos"]
             return labels[value].map(L10n.tr) ?? value
@@ -97,6 +99,9 @@ enum BlitzDisplayText {
     /// The backend hint is an agent instruction, not interface copy. Keep it
     /// intact for the release tools and show only the relevant explanation here.
     static func readinessHint(field: String) -> String? {
+        if field == "iPad Screenshots" || field == "iPhone Screenshots" {
+            return L10n.tr("App Store Connect meldet die Gerätefamilie nicht. Welche Screenshots erforderlich sind, steht in der IPA des gewählten Builds (UIDeviceFamily).")
+        }
         if field == "iPhone Duo Screenshots" {
             return L10n.tr("Ab April 2027 verlangt Apple für Apps, die mit dem iOS-27.1-SDK oder neuer gebaut wurden, Screenshots für iPhone Duo.")
         }

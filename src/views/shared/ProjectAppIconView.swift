@@ -245,6 +245,29 @@ enum ProjectAppIconLoader {
     }
 }
 
+/// The release overview and confirmation sheet share the same icon evidence.
+struct ASCReleaseAppIcon<Placeholder: View>: View {
+    let appState: AppState
+    let size: CGFloat
+    let cornerRadius: CGFloat
+    @ViewBuilder var placeholder: () -> Placeholder
+
+    var body: some View {
+        Group {
+            if let project = appState.activeProject {
+                ProjectAppIconView(project: project, size: size, cornerRadius: cornerRadius, placeholder: placeholder)
+            } else if let url = appState.ascManager.remoteAppIconURL {
+                DashboardRemoteIconView(url: url, refreshRevision: DashboardSummaryStore.shared.iconRefreshRevision,
+                                        cornerRadius: cornerRadius, placeholder: placeholder)
+                    .id(url)
+            } else {
+                placeholder()
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 private struct ProjectAppIconIdentity: Hashable {
     let id: String
     let path: String
