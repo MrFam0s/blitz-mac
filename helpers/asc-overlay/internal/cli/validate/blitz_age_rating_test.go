@@ -13,7 +13,7 @@ func TestBlitzLocationAndDatingAnswers(t *testing.T) {
 		body        string
 		wantMissing map[string]bool
 	}{
-		{`{}`, map[string]bool{"sharedLocation": true, "datingAndRelationships": true}},
+		{`{"advertising":false}`, map[string]bool{"sharedLocation": true, "datingAndRelationships": true}},
 		{`{"sharedLocation":null,"datingAndRelationships":false}`, map[string]bool{"sharedLocation": true}},
 		{`{"sharedLocation":true,"datingAndRelationships":null}`, map[string]bool{"datingAndRelationships": true}},
 		{`{"sharedLocation":false,"datingAndRelationships":false}`, nil},
@@ -36,5 +36,12 @@ func TestBlitzLocationAndDatingAnswers(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBlitzUnansweredAgeRatingBlocksRelease(t *testing.T) {
+	checks := validation.AgeRatingChecks(mapAgeRatingDeclaration("info", asc.AgeRatingDeclarationAttributes{}))
+	if len(checks) != 1 || checks[0].ID != "age_rating.missing_field" || checks[0].Severity != validation.SeverityError || checks[0].Field != "" {
+		t.Fatalf("expected one blocker for the unanswered declaration, got %+v", checks)
 	}
 }
