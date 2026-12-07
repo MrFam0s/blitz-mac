@@ -7,8 +7,8 @@ STAGE_DIR="$ROOT_DIR/.build/asc-source"
 OUTPUT_DIR="$ROOT_DIR/.build/ascd-helper"
 GO_BINARY="${GO:-go}"
 MACOS_MINIMUM="$(cat "$ROOT_DIR/config/macos-deployment-target.txt")"
-ASC_VERSION="7.9.0"
-ASC_COMMIT="73acf9fddb94c733aa63244997aab907c5cca3a9"
+ASC_VERSION="7.15.0"
+ASC_COMMIT="736a2b2bf2465b2e5d8a1d6c600c11c5f96e2f00"
 
 if [ ! -f "$SOURCE_DIR/go.mod" ] || [ "$(git -C "$SOURCE_DIR" rev-parse HEAD)" != "$ASC_COMMIT" ]; then
     echo "ERROR: Initialize the pinned ASC submodule: git submodule update --init --recursive" >&2
@@ -23,7 +23,7 @@ SOURCE_ARCHIVE="$(mktemp)"
 trap 'rm -f "$SOURCE_ARCHIVE"' EXIT
 git -C "$SOURCE_DIR" archive --format=tar --output="$SOURCE_ARCHIVE" "$ASC_COMMIT"
 tar -xf "$SOURCE_ARCHIVE" -C "$STAGE_DIR"
-patch -d "$STAGE_DIR" -p1 -F 0 --batch --forward --input "$ROOT_DIR/helpers/asc-7.9.0-release-compliance.patch" >&2
+patch -d "$STAGE_DIR" -p1 -F 0 --batch --forward --input "$ROOT_DIR/helpers/asc-${ASC_VERSION}-release-compliance.patch" >&2
 cp -R "$ROOT_DIR/helpers/asc-overlay/." "$STAGE_DIR/"
 BUILD_DATE="$(git -C "$SOURCE_DIR" show -s --format=%cI "$ASC_COMMIT")"
 echo "Building ASC $ASC_VERSION with the Blitz protocol adapter..." >&2

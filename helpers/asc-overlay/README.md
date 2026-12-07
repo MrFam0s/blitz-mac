@@ -1,7 +1,7 @@
 # ASC integration in Blitz
 
-Blitz Neo builds official ASC **7.9.0**, commit
-`73acf9fddb94c733aa63244997aab907c5cca3a9`, from
+Blitz Neo builds official ASC **7.15.0**, commit
+`736a2b2bf2465b2e5d8a1d6c600c11c5f96e2f00`, from
 https://github.com/rorkai/App-Store-Connect-CLI.
 
 The upstream source is an unmodified pinned submodule. `scripts/build-asc-helper.sh`
@@ -127,7 +127,7 @@ addition to the transport and CLI compatibility checks above.
 
 ## Upstream test-only stdout capture workaround
 
-ASC 7.9.0's `captureXcodeCloudStdout` writes to an `os.Pipe` synchronously
+ASC 7.15.0's `captureXcodeCloudStdout` writes to an `os.Pipe` synchronously
 before draining it. The wide Xcode Cloud table can fill that pipe on macOS and
 deadlock the otherwise unchanged `internal/asc` tests. The existing upstream
 `captureStdout` already drains concurrently and closes both descriptors.
@@ -162,5 +162,5 @@ The `release.readiness` helper reads China mainland selection from the app's
 public territory availability records. For a selected storefront, the same
 app/provider-bound web session reads Apple's AI-generated content and security
 assessment requirements. The pinned compliance reader has a strict release
-entry point in `helpers/asc-7.9.0-release-compliance.patch`. It rejects
+entry point in `helpers/asc-7.15.0-release-compliance.patch`. It rejects
 incomplete or mismatched responses. Only check results leave the helper.
