@@ -1,5 +1,5 @@
 diff --git a/AGENT.md b/AGENT.md
-index 4bb53c9..ee579fd 100644
+index 4bb53c9..008f825 100644
 --- a/AGENT.md
 +++ b/AGENT.md
 @@ -94,10 +94,11 @@ Execute multiple actions in sequence.
@@ -15,22 +15,30 @@ index 4bb53c9..ee579fd 100644
 
  ### list_devices
 
+@@ -110,6 +111,7 @@ Launch an app by bundle ID.
+ **Params:**
+ - `bundleId` (required): e.g. `"com.apple.mobilesafari"`
+ - `udid` (optional)
++- `launchArguments` (optional string array, simulator only): supply the project's explicit `udid` to restart this app with e.g. `["--demo"]`. Each element is one literal argument. Use `[]` for a fresh normal process. Omit this field for ordinary activation.
+
+ ### list_apps
+
 diff --git a/package-lock.json b/package-lock.json
-index d6a1828..a8ea3c3 100644
+index d6a1828..718ddcb 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,15 +1,14 @@
  {
    "name": "@blitzdev/iphone-mcp",
 -  "version": "0.1.18",
-+  "version": "0.1.18-blitz.3",
++  "version": "0.1.18-blitz.4",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
      "": {
        "name": "@blitzdev/iphone-mcp",
 -      "version": "0.1.18",
-+      "version": "0.1.18-blitz.3",
++      "version": "0.1.18-blitz.4",
        "license": "MIT",
        "dependencies": {
 -        "@blitzdev/iphone-mcp": "^0.1.15",
@@ -97,14 +105,14 @@ index d6a1828..a8ea3c3 100644
          "url": "https://github.com/sponsors/colinhacks"
        }
 diff --git a/package.json b/package.json
-index 560497c..3ef4458 100644
+index 560497c..0ccc02f 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "@blitzdev/iphone-mcp",
 -  "version": "0.1.18",
-+  "version": "0.1.18-blitz.3",
++  "version": "0.1.18-blitz.4",
    "description": "MCP server for controlling iOS simulators and physical iPhones",
    "type": "module",
    "license": "MIT",
@@ -572,7 +580,7 @@ index 0000000..54cf19e
 +  }
 +}
 diff --git a/src/idb/idb-client.ts b/src/idb/idb-client.ts
-index 631594e..12407fe 100644
+index 631594e..ceb4f82 100644
 --- a/src/idb/idb-client.ts
 +++ b/src/idb/idb-client.ts
 @@ -1,43 +1,36 @@
@@ -647,7 +655,7 @@ index 631594e..12407fe 100644
  }
 
  function parseSimctlAppList(raw: string): { bundleId: string; name: string; type: 'System' | 'User' }[] {
-@@ -56,250 +49,276 @@ function parseSimctlAppList(raw: string): { bundleId: string; name: string; type
+@@ -56,250 +49,287 @@ function parseSimctlAppList(raw: string): { bundleId: string; name: string; type
    return apps
  }
 
@@ -1077,12 +1085,24 @@ index 631594e..12407fe 100644
      return parseSimctlAppList(stdout)
    }
 -
-   async launch(bundleId: string): Promise<void> {
+-  async launch(bundleId: string): Promise<void> {
 -    const resolvedUdid = await this.getResolvedUdid()
 -    await execAsync(`xcrun simctl launch ${resolvedUdid} ${bundleId}`)
-+    const udid = await this.resolvedUdid()
-+    await execute('xcrun', ['simctl', 'launch', udid, bundleId],
-+      { env: this.env, timeout: 10000, signal: this.controller.signal })
++  async launch(bundleId: string, launchArguments?: string[]): Promise<void> {
++    await this.serialize(async () => {
++      const udid = await this.resolvedUdid()
++      // Only a new process reads argv. Omission retains ordinary foreground activation.
++      const command = ['simctl', 'launch']
++      if (launchArguments !== undefined) command.push('--terminate-running-process')
++      command.push(udid, bundleId, ...(launchArguments ?? []))
++      try {
++        await execute('xcrun', command, { env: this.env, timeout: 10000, signal: this.controller.signal })
++      } catch (error) {
++        if (launchArguments === undefined) throw error
++        // execFile errors include the entire command line, including app arguments.
++        throw new Error(`Could not start ${bundleId} on ${udid}. Check that the simulator is booted and the app is installed.`)
++      }
++    })
    }
 -}
 -
@@ -1328,7 +1348,7 @@ index a74f65f..e517c88 100644
    log('Server', 'log', `MCP server running (stdio).${viewerPort ? ` Viewer at http://localhost:${viewerPort}` : ''}`)
  }
 diff --git a/src/mcp-server.ts b/src/mcp-server.ts
-index bbad780..28a0cf7 100644
+index bbad780..c2259f2 100644
 --- a/src/mcp-server.ts
 +++ b/src/mcp-server.ts
 @@ -3,6 +3,7 @@ import { z } from 'zod'
@@ -1406,7 +1426,7 @@ index bbad780..28a0cf7 100644
    const server = new McpServer({
      name: '@blitzdev/iphone-mcp',
 -    version: '0.1.0',
-+    version: '0.1.18-blitz.3',
++    version: '0.1.18-blitz.4',
    })
 
    server.registerTool(
@@ -1564,6 +1584,45 @@ index bbad780..28a0cf7 100644
                if (error) reject(error)
                else resolve({ stdout })
              })
+@@ -764,26 +728,31 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+   server.registerTool(
+     'launch_app',
+     {
+-      description: 'Launch an app on the iPhone by bundle ID.',
++      description: 'Launch or activate an app by bundle ID. On a simulator, provide launchArguments to restart just that app in a specific mode.',
+       inputSchema: {
+-        bundleId: z.string().describe('The bundle identifier of the app to launch (e.g. "com.apple.mobilesafari")'),
++        bundleId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).describe('The bundle identifier of the app to launch (e.g. "com.apple.mobilesafari")'),
+         udid: z.string().optional().describe('Device identifier (default: "booted")'),
++        launchArguments: z.array(z.string().refine(value => !value.includes('\0'), 'Invalid NUL in launch argument'))
++          .optional().describe('Simulator only, requires its explicit UDID. Each string is one argument, e.g. ["--demo"]. Use [] to restart without arguments. Omit to keep a running app active.'),
+       },
+     },
+-    async ({ bundleId, udid = 'booted' }) => {
++    async ({ bundleId, udid = 'booted', launchArguments }) => {
+       log('MCP', 'log', `launch_app bundleId=${bundleId} udid=${udid}`)
+       try {
++        if (launchArguments !== undefined && (udid === 'booted' || isPhysicalDeviceUdid(udid))) {
++          throw new Error('launchArguments requires an explicit simulator UDID. Physical devices support activation only.')
++        }
+         if (isPhysicalDeviceUdid(udid)) {
+           const client = await getDeviceClient(udid) as unknown as WDAClient
+           await client.activateApp(bundleId)
+         } else {
+-          const { getIDBClient } = await import('./idb/idb-client.js')
+-          const client = getIDBClient(udid)
+-          await client.launch(bundleId)
++          await getIDBClient(udid).launch(bundleId, launchArguments)
+         }
+
+         return {
+-          content: [{ type: 'text' as const, text: `Launched ${bundleId}` }],
++          content: [{ type: 'text' as const, text: launchArguments === undefined
++            ? `Launched ${bundleId}`
++            : `Started ${bundleId} on ${udid} with ${launchArguments.length} launch argument(s).` }],
+         }
+       } catch (error) {
+         return {
 diff --git a/src/wda/device-discovery.ts b/src/wda/device-discovery.ts
 index 5a09743..fb104ea 100644
 --- a/src/wda/device-discovery.ts
@@ -1609,7 +1668,7 @@ index 5a09743..fb104ea 100644
 
 diff --git a/tests/idb-client.test.mjs b/tests/idb-client.test.mjs
 new file mode 100644
-index 0000000..6caea41
+index 0000000..e5f2b6b
 --- /dev/null
 +++ b/tests/idb-client.test.mjs
 @@ -0,0 +1,209 @@
@@ -1789,7 +1848,7 @@ index 0000000..6caea41
 +      try {
 +        const message=JSON.parse(buffer.split('\n')[0]);
 +        assert.equal(message.id,1);
-+        assert.equal(message.result.serverInfo.version,'0.1.18-blitz.3');
++        assert.equal(message.result.serverInfo.version,'0.1.18-blitz.4');
 +        cleanup();resolve();
 +      } catch(error){fail(error)}
 +    };

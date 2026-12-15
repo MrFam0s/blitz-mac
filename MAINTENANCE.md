@@ -1741,7 +1741,7 @@ Build the package before bundling to reuse it:
 # Exact Node/npm pair from config/node-toolchain.json on PATH
 bash scripts/build-iphone-mcp.sh
 python3 scripts/test-iphone-mcp-installer.py
-BLITZ_IPHONE_MCP_TARBALL="$PWD/.build/iphone-mcp/blitzdev-iphone-mcp-0.1.18-blitz.3.tgz" \
+BLITZ_IPHONE_MCP_TARBALL="$PWD/.build/iphone-mcp/blitzdev-iphone-mcp-0.1.18-blitz.4.tgz" \
 BLITZ_SWIFT_BUILD_SYSTEM=native CODESIGN_TIMESTAMP=none bash scripts/bundle.sh release
 ```
 

@@ -3,7 +3,7 @@
 Official upstream: https://github.com/blitzdotdev/iPhone-mcp (MIT).
 Pinned source: **0.1.18**, commit `3259f756279cd8cb6bc507b46369111fb5672fa2`,
 held as `deps/iPhone-mcp`. The upstream license is included in every package.
-The local package identifies itself as **0.1.18-blitz.3**.
+The local package identifies itself as **0.1.18-blitz.4**.
 
 `maintenance.patch` contains the source changes and regression tests. Build with
 the Node/npm pair in `config/node-toolchain.json` using
@@ -43,6 +43,14 @@ with `describe_after`. No pasteboard or paste permission is used; text travels o
 stdin rather than process arguments. Subprocesses receive only OS/tool-path environment variables. EOF and shutdown
 release owned helpers. Multiple booted simulators require an explicit UDID.
 
+`launch_app` accepts an optional `launchArguments` array with an explicit
+simulator UDID. For example, `["--demo", "--title", "Demo Club"]` passes three
+literal arguments after the bundle ID. The helper uses a single
+`simctl launch --terminate-running-process` invocation so the selected app
+reads the new arguments at startup. An empty array starts a fresh process
+without arguments. Omitting the field preserves ordinary activation, including
+on physical devices. Verify the mode on screen before capturing it.
+
 `scan_ui` and display dimensions use the same companion rather than the obsolete
 native ax-scan linked to old IDB frameworks.
 
@@ -61,4 +69,4 @@ must be verified separately on hardware.
 
 The configured executable and MCP server name stay unchanged. Existing running
 MCP processes retain their loaded code until their client reconnects; fresh
-sessions report `0.1.18-blitz.3` during initialize.
+sessions report `0.1.18-blitz.4` during initialize.

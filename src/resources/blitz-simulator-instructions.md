@@ -16,6 +16,10 @@ allein belegt keine Projektzuordnung.
 
 Übergib dieselbe UDID als Testdestination und bei jeder Aktion an
 `blitz-iphone`, auch bei `launch_app`, `describe_screen` und `get_screenshot`.
+Für Demo- und Testmodi übergib die im Projekt belegten Startargumente mit
+`launch_app` als `launchArguments`, etwa `["--demo"]`. Dadurch startet die App
+auf dem gewählten Simulator neu. Prüfe den sichtbaren Modus vor der Aufnahme.
+
 Die Faltstellung eines iPhone Duo setzt du über `blitz_macos.simulator_set_pose`
 für das aktive Projekt und dessen ausgewählte UDID.
 Für die Aufnahme hat `blitz-project-simulator` Vorrang vor `asc-shots-pipeline`.
