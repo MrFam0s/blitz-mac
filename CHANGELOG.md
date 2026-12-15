@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.96 (build 118)
+
+- The iPhone MCP can start an app on its project simulator with launch arguments such as `--demo`. Pass the simulator UDID and `launchArguments` to `launch_app`. An empty array restarts the app without arguments. Omitting the field keeps the previous activation behavior.
+- The bundled simulator skill and project instructions explain how to launch and verify demo and test modes.
+- Blitz Neo and its CLI now share ASC 7.15.0. An unanswered age rating questionnaire produces one blocking issue. For partially completed questionnaires, validation identifies the missing answers.
+
 ## 1.0.95 (build 117)
 
 - The overview, submission dialog and final submission check use the same screenshot requirements for the build being checked. If iPad support is unknown and no delivered iPad screenshot is available, all three treat the requirement as unverified. A verified iPhone-only build needs no iPad screenshots.
