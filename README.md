@@ -79,7 +79,13 @@ screenshot” uses the project's simulator for iOS and iPadOS, or the Mac for a
 native macOS target. Registered projects also receive the skill at startup.
 
 Select the project's simulator with `blitz_macos.simulator_select_device` and pass its UDID to
-`blitz-iphone` for taps, swipes and screenshots. For iPhone Duo, use the fold controls in
+`blitz-iphone` for taps, swipes and screenshots. To launch a demo on the simulator,
+call `launch_app` with that explicit `udid`, the installed app's `bundleId` and
+`launchArguments: ["--demo"]` if the app supports that flag. Each string is one
+argument. Supplying the array restarts just that app. Use `[]` to restart in
+normal mode or omit the field to bring a running app to the foreground.
+
+For iPhone Duo, use the fold controls in
 Blitz or call `blitz_macos.simulator_set_pose` with the active project ID, its selected
 simulator UDID and the desired pose. Blitz prefers a local AXe installation that supports
 `axe hinge`. This controls the simulator by UDID without requiring macOS Accessibility
@@ -87,7 +93,7 @@ permission for Blitz Neo. When AXe hinge support is unavailable, Blitz can use X
 Device Hub with Accessibility permission for Blitz Neo.
 
 On iPhone Duo, the native screenshot export and the updated iPhone MCP
-(`0.1.18-blitz.3`) use a compatible AXe to identify the active panel even when
+(`0.1.18-blitz.4`) use a compatible AXe to identify the active panel even when
 the app occupies only part of it. In `get_screenshot`, use `display: "outer"`
 or `"inner"` to require that panel. The native PNG retains its full resolution.
 If your Codex configuration has an `enabled_tools` list for `blitz_macos`,

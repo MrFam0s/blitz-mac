@@ -17,7 +17,9 @@ Wähle das zum Auftrag gehörende App-Target. Native macOS-Tests und Bildschirmf
 ## Testen und aufnehmen
 
 - Führe den projektspezifischen Testwrapper mit seiner dokumentierten UDID-Option aus oder prüfe, dass sein eigener Resolver genau diese UDID liefert. Für direkte Xcode-Tests verwende `-destination "platform=iOS Simulator,id=$UDID"`. Wenn eine UI-Prüfung denselben Bildschirminhalt wie MCP beobachten muss, unterbinde dafür Xcode-Testklone. Simulator-Builds lassen sich mit `xcrun simctl install "$UDID" <Pfad-zur-Simulator-App>` installieren.
-- Übergib `udid` bei **jedem** Aufruf von `blitz-iphone`. Starte den gebauten Stand mit `launch_app` und seiner Bundle-ID. Prüfe das sichtbare Ziel mit `describe_screen` oder `scan_ui`, bediene die App mit `device_action` oder `device_actions` und kontrolliere das Ergebnis. Berichte Testergebnis und beobachteten UI-Zustand getrennt.
+- Übergib `udid` bei **jedem** Aufruf von `blitz-iphone`. Starte den installierten Build mit `launch_app` und seiner exakten `bundleId`.
+- Für einen Demo- oder Testmodus prüfe die unterstützten Startargumente im Projekt. Übergib sie auf dem Projektsimulator als `launchArguments` an `launch_app`, etwa `["--demo"]`. Jeder Eintrag ist ein einzelnes Argument, auch bei Leerzeichen. Das startet die ausgewählte App neu. Mit `[]` startest du sie wieder ohne Argumente. Lass das Feld weg, um eine laufende App in den Vordergrund zu holen. Startargumente sind nur auf Simulatoren mit expliziter UDID verfügbar.
+- Prüfe den sichtbaren Modus mit `describe_screen` oder `scan_ui`, bediene die App mit `device_action` oder `device_actions` und kontrolliere das Ergebnis. Berichte Testergebnis und beobachteten UI-Zustand getrennt.
 - `get_screenshot` liefert im Textteil den Pfad zum nativen PNG. Kopiere dieses Original an den vorgesehenen Projekt- oder Ausgabeort und prüfe Motiv, Ausrichtung und Pixelmaße. Das eingebettete Bild ist eine Vorschau in Touch-Koordinaten. Ein Auftrag für Screenshots allein endet bei den lokalen Bildern.
 
 ## Faltstellung auf dem iPhone Duo
