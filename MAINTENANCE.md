@@ -6,6 +6,27 @@ from `main` as `chore/asc-<version>` and open a draft pull request against
 `main` for review. The working branch can be deleted after the merge.
 Published versions are identified by their release tags.
 
+## ASC 7.15.0 integration
+
+The shared helper advances from ASC 7.9.0 to 7.15.0. The official annotated
+tag object `6398d0de7de24897dbd93720564ed2b9c38f6d75` resolves to commit
+`736a2b2bf2465b2e5d8a1d6c600c11c5f96e2f00`. The upstream module still
+specifies Go 1.27.0 and toolchain go1.27.4. The bundle verifier checks the
+embedded helper against the version and commit in the helper build script.
+
+Upstream now also returns a key ID when constructing an authenticated request.
+The Blitz raw transport takes the resulting request and passes HTTP status,
+headers and response body through to the app. The CLI and JSON-lines protocol
+are built into the same executable. The integration retains the provider-bound
+China compliance reader and the test-only stdout capture fix.
+
+Release validation now reports one blocker for an entirely unanswered age
+questionnaire. A partially completed questionnaire still identifies the
+individual missing answers. The regression fixtures cover both responses.
+
+In-app purchase setup can now reuse matching products, configure availability
+and upload the review screenshot. See the [upstream release notes](https://github.com/rorkai/App-Store-Connect-CLI/releases/tag/7.15.0).
+
 ## ASC 7.9.0 integration
 
 The shared helper advances from ASC 7.2.0 to the official 7.9.0 release.

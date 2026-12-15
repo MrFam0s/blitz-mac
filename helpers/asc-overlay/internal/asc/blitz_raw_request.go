@@ -83,7 +83,7 @@ func (c *Client) doRawOnce(ctx context.Context, method, path string, headers map
 		reader = bytes.NewReader(body)
 	}
 
-	req, err := c.newRequest(ctx, method, path, reader)
+	req, _, err := c.newRequest(ctx, method, path, reader)
 	if err != nil {
 		return nil, err
 	}
