@@ -7,8 +7,8 @@ STAGE_DIR="$ROOT_DIR/.build/asc-source"
 OUTPUT_DIR="$ROOT_DIR/.build/ascd-helper"
 GO_BINARY="${GO:-go}"
 MACOS_MINIMUM="$(cat "$ROOT_DIR/config/macos-deployment-target.txt")"
-ASC_VERSION="7.15.0"
-ASC_COMMIT="736a2b2bf2465b2e5d8a1d6c600c11c5f96e2f00"
+ASC_VERSION="7.20.0"
+ASC_COMMIT="9c9392238d1ad9f9c479f1a828f9280c0d106b4d"
 
 if [ ! -f "$SOURCE_DIR/go.mod" ] || [ "$(git -C "$SOURCE_DIR" rev-parse HEAD)" != "$ASC_COMMIT" ]; then
     echo "ERROR: Initialize the pinned ASC submodule: git submodule update --init --recursive" >&2

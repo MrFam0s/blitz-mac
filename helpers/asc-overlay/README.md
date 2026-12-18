@@ -1,7 +1,7 @@
 # ASC integration in Blitz
 
-Blitz Neo builds official ASC **7.15.0**, commit
-`736a2b2bf2465b2e5d8a1d6c600c11c5f96e2f00`, from
+Blitz Neo builds official ASC **7.20.0**, commit
+`9c9392238d1ad9f9c479f1a828f9280c0d106b4d`, from
 https://github.com/rorkai/App-Store-Connect-CLI.
 
 The upstream source is an unmodified pinned submodule. `scripts/build-asc-helper.sh`
@@ -9,9 +9,7 @@ exports it into `.build/asc-source`, adds this overlay and builds `cmd/ascd`.
 ASC now handles the Shared Location and Dating and Relationships age-rating
 questions in its typed responses, CLI, metadata commands and release validator.
 Blitz tests those fields against the pinned upstream implementation.
-Go must satisfy upstream's `go.mod` (currently Go 1.27.0 with the patched Go 1.27.4 toolchain).
-Use Go 1.27.4 or newer in that release line, rather than building with 1.27.3;
-the upstream toolchain directive includes a `net/http` security correction.
+Use the upstream Go 1.27.0 module with the pinned go1.27.5 toolchain.
 
 This adapter originates from the former Blitz ASC fork, commit
 `c17dc0836359dc272ad4df9521dc4b642e1dd13f` at
@@ -127,7 +125,7 @@ addition to the transport and CLI compatibility checks above.
 
 ## Upstream test-only stdout capture workaround
 
-ASC 7.15.0's `captureXcodeCloudStdout` writes to an `os.Pipe` synchronously
+ASC 7.20.0's `captureXcodeCloudStdout` writes to an `os.Pipe` synchronously
 before draining it. The wide Xcode Cloud table can fill that pipe on macOS and
 deadlock the otherwise unchanged `internal/asc` tests. The existing upstream
 `captureStdout` already drains concurrently and closes both descriptors.
@@ -162,5 +160,5 @@ The `release.readiness` helper reads China mainland selection from the app's
 public territory availability records. For a selected storefront, the same
 app/provider-bound web session reads Apple's AI-generated content and security
 assessment requirements. The pinned compliance reader has a strict release
-entry point in `helpers/asc-7.15.0-release-compliance.patch`. It rejects
+entry point in `helpers/asc-7.20.0-release-compliance.patch`. It rejects
 incomplete or mismatched responses. Only check results leave the helper.
