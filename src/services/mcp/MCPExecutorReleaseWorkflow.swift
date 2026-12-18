@@ -155,7 +155,9 @@ enum ReleaseWorkflowArguments {
     static func reviewItems(_ arguments: [String: Any]) throws -> [ReleaseReviewItem] {
         guard let value = arguments["reviewItems"] else { return [] }
         guard let objects = value as? [[String: Any]], objects.count <= 199,
-              objects.allSatisfy({ Set($0.keys) == ["type", "id"] }) else {
+              objects.allSatisfy({ Set($0.keys) == ["type", "id"] ||
+                  (Set($0.keys) == ["type", "id", "keepOffSale"] && $0["type"] as? String == "inAppPurchaseVersions" &&
+                   (try? optionalBoolean("keepOffSale", arguments: $0)) == true) }) else {
             throw MCPServerService.MCPError.invalidToolArgs
         }
         guard let data = try? JSONSerialization.data(withJSONObject: objects),

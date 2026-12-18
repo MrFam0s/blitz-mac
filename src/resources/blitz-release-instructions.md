@@ -55,6 +55,14 @@ Aufruf erstellt oder veröffentlicht niemals automatisch alle Plattformen.
   `store_preview_upload` und `store_preview_set_poster` je Sprache und Gerät.
   Lies Apples Verarbeitungsstand und Posterzeit zurück. Setze ein fehlendes
   Poster am vorhandenen Video.
+- **Verkauf einzelner In-App-Käufe.** Lies mit `blitz-neo iap availability`
+  oder `store_iap_availability_get` den Stand des exakten Elternprodukts.
+  Für eine beauftragte Pause oder Wiederaufnahme nutze gemäß `blitz-release`
+  `blitz-neo iap pause|resume --request DATEI` oder `store_iap_pause` bzw.
+  `store_iap_resume`. Prüfe Produkt-ID, Länder und künftige Länder. Ändere
+  dabei weder die App-Verfügbarkeit noch automatisch verlängerte Abos.
+  Bei einer ausdrücklich gewünschten Prüfung ohne Verkauf verwende
+  `keepOffSale: true` nur für die bestätigte In-App-Kauf-Version.
 - **Vertriebsländer:** Prüfe mit `store_availability_get` den vollständigen
   Länderkatalog. Für beauftragte Änderungen nutze `store_availability_set`.
   Die Auswahl heutiger Länder und die Einstellung für künftig hinzukommende

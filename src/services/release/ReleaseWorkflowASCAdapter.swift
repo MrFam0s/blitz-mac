@@ -1,3 +1,4 @@
+import CoreFoundation
 import CryptoKit
 import Foundation
 
@@ -551,7 +552,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         return result
     }
 
-    private func optionalSingle(_ path: String) async throws -> [String: Any]? {
+    func optionalSingle(_ path: String) async throws -> [String: Any]? {
         do {
             let object = try await request("GET", path)
             if object["data"] is NSNull { return nil }
@@ -560,11 +561,11 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         } catch ReleaseWorkflowAPIError.httpStatus(404) { return nil }
         catch ReleaseWorkflowAPIError.appleResponse(let error) where error.httpStatus == 404 { return nil }
     }
-    private func single(_ path: String) async throws -> [String: Any] {
+    func single(_ path: String) async throws -> [String: Any] {
         guard let value = try await optionalSingle(path) else { throw ReleaseWorkflowAPIError.invalidResponse }
         return value
     }
-    private func all(_ endpoint: String, query: [String: String] = [:]) async throws -> [[String: Any]] {
+    func all(_ endpoint: String, query: [String: String] = [:]) async throws -> [[String: Any]] {
         var initial = URLComponents(); initial.path = endpoint
         initial.queryItems = (["limit": "200"].merging(query) { _, value in value }).sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         var next: String? = initial.string
@@ -582,10 +583,21 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             guard query.allSatisfy({ key, value in pageQuery.contains { $0.name == key && $0.value == value } &&
                 !pageQuery.contains { $0.name == key && $0.value != value } }) else { throw ReleaseWorkflowAPIError.invalidResponse }
             let response = try await request("GET", url.path + (url.query.map { "?" + $0 } ?? ""))
-            guard let values = response["data"] as? [[String: Any]] else { throw ReleaseWorkflowAPIError.invalidResponse }
-            if let paging = (response["meta"] as? [String: Any])?["paging"] as? [String: Any], let total = paging["total"] as? Int {
-                guard total >= 0, expectedTotal == nil || expectedTotal == total else { throw ReleaseWorkflowAPIError.invalidResponse }
-                expectedTotal = total
+            // A malformed continuation or total must never turn a partial selection into a complete one.
+            guard let values = response["data"] as? [[String: Any]],
+                  response["links"] == nil || response["links"] is [String: Any],
+                  response["meta"] == nil || response["meta"] is [String: Any] else {
+                throw ReleaseWorkflowAPIError.invalidResponse
+            }
+            if let pagingValue = (response["meta"] as? [String: Any])?["paging"] {
+                guard let paging = pagingValue as? [String: Any] else { throw ReleaseWorkflowAPIError.invalidResponse }
+                if let count = paging["total"] {
+                    guard let number = count as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                          let total = count as? Int, total >= 0, expectedTotal == nil || expectedTotal == total else {
+                        throw ReleaseWorkflowAPIError.invalidResponse
+                    }
+                    expectedTotal = total
+                }
             }
             for resource in values {
                 guard seenIDs.insert(try Self.id(resource)).inserted else { throw ReleaseWorkflowAPIError.invalidResponse }
@@ -598,6 +610,21 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         guard expectedTotal == nil || expectedTotal == output.count else { throw ReleaseWorkflowAPIError.invalidResponse }
         return output
     }
+    func setPurchaseAvailability(_ iapID: String, selection: IAPSaleSettings) async throws {
+        guard ReleaseWorkflowTarget.validID(iapID), selection.isValid else { throw ReleaseWorkflowError.invalidTarget }
+        let territories = selection.territoryCodes.map { ["type": "territories", "id": $0] }
+        let relationships: [String: Any] = [
+            "inAppPurchase": ["data": ["type": "inAppPurchases", "id": iapID]],
+            "availableTerritories": ["data": territories]
+        ]
+        let data: [String: Any] = [
+            "type": "inAppPurchaseAvailabilities",
+            "attributes": ["availableInNewTerritories": selection.availableInNewTerritories],
+            "relationships": relationships
+        ]
+        _ = try await request("POST", "/v1/inAppPurchaseAvailabilities", body: ["data": data])
+    }
+
     private func request(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
         try Task.checkCancellation()
         try await validateContext()

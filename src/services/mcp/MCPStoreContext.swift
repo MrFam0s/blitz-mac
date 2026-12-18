@@ -2,7 +2,7 @@ import CoreFoundation
 import Foundation
 
 extension MCPRegistry {
-    static let storeTools = chinaTools() + previewTools() + storefrontTools() + customerReviewTools()
+    static let storeTools = chinaTools() + previewTools() + storefrontTools() + customerReviewTools() + iapSaleTools()
     static func isStoreTool(_ name: String) -> Bool { storeTools.contains { $0["name"] as? String == name } }
 
     static func storeTool(name: String, description: String, properties: [String: Any], required: [String],
@@ -43,8 +43,11 @@ enum MCPStoreArguments {
                 if let value = target[key] as? String, !ReleaseWorkflowTarget.validID(value) { throw ReleaseWorkflowError.invalidTarget }
             }
         }
-        for key in ["reviewId", "versionId"] {
+        for key in ["reviewId", "versionId", "iapId"] {
             if let id = args[key] as? String, !ReleaseWorkflowTarget.validID(id) { throw ReleaseWorkflowError.invalidTarget }
+        }
+        if name.hasPrefix("store_iap_") {
+            try IAPSaleArguments.validate(args)
         }
         if args["confirm"] != nil, try !ReleaseWorkflowArguments.optionalBoolean("confirm", arguments: args) {
             throw ReleaseWorkflowError.confirmationRequired
@@ -178,11 +181,15 @@ extension MCPExecutor {
                     guard build?.id == operation.target.buildID else { throw ReleaseWorkflowError.identityChanged }
                 }
             }
+            if name.hasPrefix("store_iap_") {
+                return try await self.executeIAPSaleTool(name: name, arguments: arguments, context: context)
+            }
             if preview { return try await self.executePreviewTool(name: name, arguments: arguments, context: context) }
             if name.hasPrefix("store_china_") { return try await self.executeChinaTool(name: name, arguments: arguments, context: context) }
             return try await self.executeStorefrontTool(name: name, arguments: arguments, context: context)
         }
-        if writing {
+        // The purchase service takes the same app-wide locks for UI, CLI and MCP.
+        if writing && !name.hasPrefix("store_iap_") {
             return try await journal().withStoreEdit(account: accountKey, app: appID, platform: platform, appWide: !preview,
                                                    operationID: operation?.operationID, edit: run)
         }

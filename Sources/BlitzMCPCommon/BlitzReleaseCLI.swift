@@ -3,11 +3,34 @@ import Foundation
 /// The CLI is a transport adapter. All release decisions remain in the app's
 /// shared MCP backend; neither shell interpolation nor a second ASC stack is used.
 public enum BlitzReleaseCLI {
+    public static let iapHelp = """
+    Blitz Neo in-app purchases
+
+    Usage: blitz-neo iap <availability|pause|resume> --request <JSON-file|->
+
+    availability  Read Apple's selection, status, restoreSettings and availabilityDigest.
+    pause         Save the selection on this Mac and remove the purchase from sale.
+    resume        Restore precisely the saved countries and future-country setting.
+
+    All requests include accountKey, iapId (Apple parent ID), productId (StoreKit ID)
+    and either operationId or target {projectId,releaseTargetId,appId,bundleId,platform}.
+    Use release targets for registered project bindings. Example read:
+    {"accountKey":"ISSUER:KEY","operationId":"UUID","iapId":"123","productId":"org.example.pro"}
+
+    Changes also require confirm=true and the unchanged availabilityDigest from
+    a fresh read. Only perform the availableAction with specific authorization.
+    Sales affect all platforms of this app. Check customer notices and promotions
+    before pausing. Auto-renewable subscriptions use a different workflow.
+    After an uncertain change, read availability again before doing anything else.
+    A verified selection does not prove that the product is approved or on sale.
+    """
+
     public static let help = """
     Blitz Neo release CLI
 
     Usage: blitz-macos-mcp release <command> --request <JSON-file|->
            blitz-macos-mcp release --help
+           blitz-neo iap --help   Read, pause or restore an in-app purchase.
 
     Commands:
       targets   List this explicitly named project's configured release targets.
@@ -81,6 +104,8 @@ public enum BlitzReleaseCLI {
       [{"type":"inAppPurchaseVersions","id":"IAP_VERSION_ID"},
        {"type":"subscriptionGroupVersions","id":"GROUP_VERSION_ID"},
        {"type":"subscriptionVersions","id":"SUBSCRIPTION_VERSION_ID"}]
+    For an IAP explicitly being reviewed without sale, include keepOffSale=true
+    on that review item. Apple must already show no selected or future countries.
     IDs are version resource IDs, not parent product IDs or productId strings.
     Include only authorized products and required new groups. At most 199 unique
     additional versions are allowed; the app version is added separately. Omitted
@@ -100,10 +125,10 @@ public enum BlitzReleaseCLI {
         case usage, invalidRequest, oversizedRequest, invalidResponse
         public var errorDescription: String? {
             switch self {
-            case .usage: return "Invalid release command. Use release --help."
+            case .usage: return "Invalid command. Use release --help or iap --help."
             case .invalidRequest: return "Request must be one JSON object containing tool arguments."
             case .oversizedRequest: return "Request exceeds the 1 MiB limit."
-            case .invalidResponse: return "Invalid or mismatched reply; reconcile the operation with release status before retrying."
+            case .invalidResponse: return "Invalid or mismatched reply. Check release status or iap availability before retrying."
             }
         }
     }
@@ -112,8 +137,9 @@ public enum BlitzReleaseCLI {
         let commands = ["targets": "get_release_targets", "context": "get_release_context", "prepare": "release_prepare",
                         "prepare-resubmission": "release_prepare_resubmission", "prepare-draft-refresh": "release_prepare_draft_refresh",
                         "validate": "release_validate", "status": "release_status", "submit": "release_submit"]
-        guard arguments.count == 4, arguments[0] == "release",
-              let tool = commands[arguments[1]], arguments[2] == "--request",
+        let sales = ["availability": "store_iap_availability_get", "pause": "store_iap_pause", "resume": "store_iap_resume"]
+        guard arguments.count == 4, ["release", "iap"].contains(arguments[0]),
+              let tool = (arguments[0] == "iap" ? sales : commands)[arguments[1]], arguments[2] == "--request",
               !arguments[3].isEmpty else { throw CLIError.usage }
         return Invocation(tool: tool, requestPath: arguments[3])
     }
@@ -147,7 +173,8 @@ public enum BlitzReleaseCLI {
                 .contains(record["appleState"] as? String ?? "")
             let currentConfirmed = queueConfirmed && versionConfirmed &&
                 (record["reviewOutcome"] == nil || record["reviewOutcome"] as? String == "submitted")
-            let incomplete = (tool == "release_submit" && (record["state"] as? String != "submitted" || !currentConfirmed))
+            let incomplete = (tool?.hasPrefix("store_iap_") == true && record["verified"] as? Bool != true)
+                || (tool == "release_submit" && (record["state"] as? String != "submitted" || !currentConfirmed))
                 || (tool == "release_validate" && (record["validation"] as? [String: Any])?["ready"] as? Bool != true)
             return (try encode(record), incomplete)
         }

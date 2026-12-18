@@ -38,7 +38,7 @@ struct MCPStoreContextTests {
 
     @Test func newWritesHaveScopedApprovalCategories() {
         let names = MCPRegistry.storeTools.compactMap { $0["name"] as? String }
-        #expect(Set(names).count == 9)
+        #expect(Set(names).count == 12)
         for name in names {
             #expect(MCPRegistry.allToolNames().filter { $0 == name }.count == 1)
             let category = MCPRegistry.category(for: name)
@@ -46,10 +46,14 @@ struct MCPStoreContextTests {
             else if name.hasPrefix("store_preview") { #expect(category == .ascPreviewMutation) }
             else if name.hasPrefix("store_china") { #expect(category == .ascComplianceMutation) }
             else if name == "store_customer_review_reply" { #expect(category == .ascCustomerReviewMutation) }
+            else if name.hasPrefix("store_iap_") { #expect(category == .ascIAPSaleMutation) }
             else { #expect(category == .ascAvailabilityMutation) }
             if category != .query {
                 let request = ApprovalRequest(id: "test", toolName: name, description: "", parameters: [:], category: category)
                 #expect(request.requiresApproval(permissionToggles: ["ascScreenshotMutation": true, "ascFormMutation": true]))
+                if category == .ascIAPSaleMutation {
+                    #expect(request.requiresApproval(permissionToggles: ["ascAvailabilityMutation": true]))
+                }
                 #expect(!request.requiresApproval(permissionToggles: [category.rawValue: true]))
             }
         }

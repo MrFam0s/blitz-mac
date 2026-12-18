@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.97 (build 119)
+
+- Inspect, pause and restore one In-App Purchase in Monetization, through the new Blitz Neo iap commands or through MCP. The previous territories and future-country setting are saved on this Mac. Blitz checks the product and reads back the result.
+- Joint review supports an explicitly selected In-App Purchase that should stay off sale. Missing availability and incomplete selections remain blocking.
+- The bundled release skills explain sale changes and review without sale. Blitz Neo and the CLI now share ASC 7.20.0.
+
 ## 1.0.96 (build 118)
 
 - The iPhone MCP can start an app on its project simulator with launch arguments such as `--demo`. Pass the simulator UDID and `launchArguments` to `launch_app`. An empty array restarts the app without arguments. Omitting the field keeps the previous activation behavior.
