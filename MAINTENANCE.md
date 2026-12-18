@@ -6,6 +6,16 @@ from `main` as `chore/asc-<version>` and open a draft pull request against
 `main` for review. The working branch can be deleted after the merge.
 Published versions are identified by their release tags.
 
+## ASC 7.20.0 integration
+
+The shared helper advances from ASC 7.15.0 to [7.20.0](https://github.com/rorkai/App-Store-Connect-CLI/releases/tag/7.20.0).
+The annotated tag `353d9eb9dcf5bae2a69a9dee4fb2b6a9a3fafc34` resolves to
+`9c9392238d1ad9f9c479f1a828f9280c0d106b4d`. Upstream specifies Go 1.27.0
+and toolchain go1.27.5. The app and CLI share the same executable. The bundle
+verifier checks both the version and the commit against the build script.
+Upstream checks the selected app for numeric purchase lookups and verifies
+the product and territory of price points during setup.
+
 ## ASC 7.15.0 integration
 
 The shared helper advances from ASC 7.9.0 to 7.15.0. The official annotated
