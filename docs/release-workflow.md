@@ -280,6 +280,7 @@ Use the exact version ID for localized previews.
 | --- | --- | --- |
 | Mainland China declarations | `store_china_declarations_get` | `store_china_declaration_set` for one verified requirement and provider |
 | Localized previews | `store_previews_list` for one locale and device type | `store_preview_upload` with optional poster, or `store_preview_set_poster` on the existing preview ID |
+| Individual purchase | `store_iap_availability_get` | `store_iap_pause` or `store_iap_resume` for one authorized parent product |
 | Storefront availability | `store_availability_get` across the current catalog | `store_availability_set` on named countries or all current countries |
 
 Storefronts and declarations apply to the Apple app record across platforms.
@@ -419,3 +420,53 @@ For a CHN release the agent fills the [project facts](../src/resources/release-p
 from the shipped app and verified documents, then uses the [declaration procedure](../src/resources/skills/blitz-release/references/china-mainland.md)
 to apply authorized answers and check conditional permits. Once Apple has recorded
 the changes, run `release validate` on the existing operation.
+
+## Individual purchase sales in Blitz Neo 1.0.97
+
+Expand a purchase under Monetization to see the territory selection and
+future-territory policy. Blitz verifies ownership and checks the selection
+again before changing it. The CLI and MCP share this implementation.
+
+Run `~/.blitz/bin/blitz-neo iap availability --request read.json`. Replace
+the example values with the selected registered target and both parent IDs.
+
+```json
+{
+  "accountKey": "ISSUER:KEY",
+  "target": {
+    "projectId": "PROJECT",
+    "releaseTargetId": "legacy",
+    "appId": "123",
+    "bundleId": "org.example.App",
+    "platform": "IOS"
+  },
+  "iapId": "456",
+  "productId": "org.example.App.Pro"
+}
+```
+
+For an existing release, replace the target with its operationId. Check the
+purchase's state and the returned selection, including restoreSettings before
+resuming. See [Apple's removal guidance](https://developer.apple.com/help/app-store-connect/manage-in-app-purchases/set-availability-for-in-app-purchases/)
+for notice, promotions and communication with Apple. A change affects every
+platform of this app. Only for the explicitly authorized availableAction,
+add the returned availabilityDigest and boolean confirm set to true to that
+same request. Use `blitz-neo iap pause --request change.json` or
+`blitz-neo iap resume --request change.json`. Automatic renewals are outside
+this workflow.
+
+A pause saves the full prior selection in the private
+`~/.blitz/iap-sale-settings/` directory on this Mac, then requests zero
+territories and disables future territories through Apple's
+[purchase availability endpoint](https://developer.apple.com/documentation/appstoreconnectapi/post-v1-inapppurchaseavailabilities).
+Apple documents territory replacement but does not give a zero-territory
+example. Blitz reads all pages back and reports failure if the desired
+selection cannot be verified. After interruption or rejection, read again.
+Do not retry automatically. A resume requires a verified saved selection.
+Neither action deletes a product or changes its prices.
+
+To include a deliberately off-sale purchase in a joint review, add
+`"keepOffSale":true` to its exact `inAppPurchaseVersions` review item.
+That assertion is part of the confirmed target. It permits review only when
+the complete Apple record shows zero current and future territories.
+It performs no availability change. A missing record remains blocking.

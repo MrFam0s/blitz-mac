@@ -595,6 +595,8 @@ private struct IAPDetailRow: View {
             if isExpanded {
                 VStack(alignment: .leading, spacing: 10) {
                     Divider()
+                    IAPSalePanel(asc: asc, iap: iap)
+                    Divider()
                     RequiredField(L10n.tr("Referenzname"), text: $editName, showError: showValidation && editName.isEmpty)
                     RequiredField(L10n.tr("Anzeigename"), text: $editDisplayName, showError: showValidation && editDisplayName.isEmpty)
                         .disabled(!canEditLocalization)

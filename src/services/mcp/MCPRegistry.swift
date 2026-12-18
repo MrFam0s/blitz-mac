@@ -36,7 +36,8 @@ enum MCPRegistry {
                     "description": "Exact additional product metadata versions authorized for this same submission. Omit or [] for app-only. Use version resource IDs, never parent product IDs or productId strings. Include a new subscription group's version with its selected subscription version(s).",
                     "items": ["type": "object", "additionalProperties": false,
                         "properties": ["type": ["type": "string", "enum": ["inAppPurchaseVersions", "subscriptionVersions", "subscriptionGroupVersions"]],
-                                       "id": ["type": "string", "minLength": 1, "maxLength": 128]],
+                                       "id": ["type": "string", "minLength": 1, "maxLength": 128],
+                                       "keepOffSale": ["type": "boolean", "enum": [true], "description": "Only for an explicitly authorized inAppPurchaseVersions item to review without sale. Apple must already show zero countries and future territories disabled. Omit otherwise."]],
                         "required": ["type", "id"]]]
             ],
             required: ["projectId", "projectPath", "appId", "bundleId", "platform", "accountKey", "versionId", "buildId", "releaseMode"]
@@ -544,9 +545,10 @@ enum MCPRegistry {
         // ASC credential pre-fill — no approval needed, user must click Save
         case "asc_set_credentials":
             return .query
-        case "store_china_declarations_get", "store_previews_list", "store_availability_get", "store_customer_reviews_list": return .query
+        case "store_iap_availability_get", "store_china_declarations_get", "store_previews_list", "store_availability_get", "store_customer_reviews_list": return .query
         case "store_customer_review_reply": return .ascCustomerReviewMutation
         case "store_china_declaration_set": return .ascComplianceMutation
+        case "store_iap_pause", "store_iap_resume": return .ascIAPSaleMutation
         case "store_availability_set": return .ascAvailabilityMutation
         case "store_preview_upload", "store_preview_set_poster": return .ascPreviewMutation
         case "asc_fill_form":

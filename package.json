@@ -1,7 +1,7 @@
 {
   "name": "blitz-neo-macos",
-  "version": "1.0.96",
-  "buildNumber": 118,
+  "version": "1.0.97",
+  "buildNumber": 119,
   "type": "module",
   "private": true,
   "scripts": {

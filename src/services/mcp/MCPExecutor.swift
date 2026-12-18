@@ -103,7 +103,7 @@ actor MCPExecutor {
     private var targetLease: UUID?
     private static let gateableCategories: [ApprovalRequest.ToolCategory] = [
         .ascFormMutation, .ascScreenshotMutation, .ascSubmitMutation,
-        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascCustomerReviewMutation,
+        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascIAPSaleMutation, .ascCustomerReviewMutation,
         .buildPipeline, .projectMutation, .settingsMutation, .simulatorControl,
     ]
 
@@ -232,7 +232,12 @@ actor MCPExecutor {
             previousNavigation = try await preNavigateASCTool(name: name, arguments: arguments)
         }
         let description: String
-        if category == .ascCustomerReviewMutation, let target = arguments["target"] as? [String: String],
+        if name == "store_iap_pause" || name == "store_iap_resume",
+           let product = arguments["productId"] as? String, let purchase = arguments["iapId"] as? String {
+            description = name == "store_iap_pause"
+                ? L10n.tr("Verkauf von „\(product)“ (\(purchase)) in allen Ländern und auf allen Plattformen dieser App pausieren?")
+                : L10n.tr("Verkauf von „\(product)“ (\(purchase)) in den gesicherten Ländern auf allen Plattformen dieser App fortsetzen?")
+        } else if category == .ascCustomerReviewMutation, let target = arguments["target"] as? [String: String],
            let bundle = target["bundleId"], let platform = target["platform"], let reviewId = arguments["reviewId"] as? String {
             if arguments["expectedResponseRevision"] != nil {
                 description = L10n.tr("Die öffentliche Antwort auf die Rezension \(reviewId) für \(bundle) (\(platform)) durch diesen Text ersetzen?")

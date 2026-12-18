@@ -38,6 +38,23 @@ preparing the release. Read each command's help rather than inventing options.
 Unrelated ready products are not automatically included. If the requested product
 scope cannot be established, clarify that selection only.
 
+## Review an In-App Purchase without putting it on sale
+
+Read the **parent** product with `blitz-neo iap availability --request FILE`
+or `store_iap_availability_get` as described in `blitz-release`. Use both the
+Apple purchase ID and the exact StoreKit product identifier. A request to
+include an item in a review never authorizes pausing it. If a sale change is
+separately requested, follow the sale workflow in `blitz-release` first.
+
+When the user wants review without sale, verify Apple has an availability
+record, zero countries and `availableInNewTerritories=false`. Specify the
+**metadata version** in `reviewItems` as
+`{"type":"inAppPurchaseVersions","id":"IAP_VERSION_ID","keepOffSale":true}`.
+This applies only to the named purchase. Omit the flag for normal sales,
+auto-renewable subscriptions and groups. Missing or partial availability,
+missing prices, screenshots and other issues still block submission.
+A change after preparation requires fresh validation of the same selection.
+
 ## Bind the set to the app release
 
 Add the selected versions to the ordinary `release prepare` request:

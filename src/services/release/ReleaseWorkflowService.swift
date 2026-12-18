@@ -19,6 +19,8 @@ struct ReleaseReviewItem: Codable, Hashable, Sendable {
     typealias Kind = ResourceType
     let type: ResourceType
     let id: String
+    // Optional for backwards-compatible decoding and unchanged release digests.
+    var keepOffSale: Bool? = nil
     var key: String { "\(type.rawValue):\(id)" }
     var relationshipName: String { type.relationshipName }
 }
@@ -82,8 +84,9 @@ struct ReleaseWorkflowTarget: Codable, Equatable, Sendable {
               releaseTargetID.map(Self.validID) ?? true,
               ["IOS", "MAC_OS", "TV_OS", "VISION_OS"].contains(platform),
               [appID, versionID, buildID].allSatisfy(Self.validID),
-              reviewItems.count <= 199, Set(reviewItems).count == reviewItems.count,
-              reviewItems.allSatisfy({ Self.validID($0.id) }),
+              reviewItems.count <= 199, Set(reviewItems.map(\.key)).count == reviewItems.count,
+              reviewItems.allSatisfy({ Self.validID($0.id) &&
+                  ($0.keepOffSale == nil || ($0.keepOffSale == true && $0.type == .inAppPurchaseVersions)) }),
               retiredSubmissionItems.allSatisfy({ Self.validID($0.key) && Self.validID($0.value) }),
               projectPath.hasPrefix("/"),
               URL(fileURLWithPath: projectPath).resolvingSymlinksInPath().path == projectPath else {
@@ -1092,7 +1095,7 @@ actor ReleaseWorkflowService {
     /// App-level declarations and storefronts are shared by every platform on this Apple record.
     /// Use the same filesystem locks as prepare/submit, including across MCP connections.
     func withStoreEdit<T>(account: String, app: String, platform: String, appWide: Bool,
-                          operationID: String?, edit: () async throws -> T) async throws -> T {
+                          operationID: String?, editsProduct: Bool = false, edit: () async throws -> T) async throws -> T {
         let platforms = appWide ? ["IOS", "MAC_OS", "TV_OS", "VISION_OS"] : [platform]
         var held: [Int32] = []
         defer { for fd in held { release(fd) } }
@@ -1107,8 +1110,8 @@ actor ReleaseWorkflowService {
             switch active.state {
             case .attachmentPending, .releaseModePending: throw ReleaseWorkflowError.busy
             case .submissionPending:
-                // Media is fingerprinted. Editing it here would invalidate the confirmed Apple draft.
-                guard appWide else { throw ReleaseWorkflowError.contentChanged }
+                // Media and purchase availability are fingerprinted. Editing it here would invalidate the confirmed Apple draft.
+                guard appWide, !editsProduct else { throw ReleaseWorkflowError.contentChanged }
                 guard active.operationID == operationID, active.submissionID != nil,
                       active.resumableSubmissionID == active.submissionID,
                       let phase = active.submissionProgress?.phase,

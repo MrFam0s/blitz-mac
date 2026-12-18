@@ -178,7 +178,7 @@ enum ReleaseProductSelection {
                         inspectAsset(primaryImage, key: item.key, role: "primary_promotion_image")
                         value["primaryImage"] = Self.assetSemantic(primaryImage)
                     }
-                    value["commerce"] = try await commerce(parentID: parentID, isIAP: item.type == .inAppPurchaseVersions, key: item.key)
+                    value["commerce"] = try await commerce(parentID: parentID, item: item)
                 }
                 protected.append(value)
             }
@@ -265,7 +265,9 @@ enum ReleaseProductSelection {
             }
         }
 
-        private func commerce(parentID: String, isIAP: Bool, key: String) async throws -> [String: Any] {
+        private func commerce(parentID: String, item: ReleaseReviewItem) async throws -> [String: Any] {
+            let isIAP = item.type == .inAppPurchaseVersions
+            let key = item.key
             let parentPath = isIAP ? "/v2/inAppPurchases/\(parentID)" : "/v1/subscriptions/\(parentID)"
             let availabilityName = isIAP ? "inAppPurchaseAvailability" : "subscriptionAvailability"
             let availabilityType = isIAP ? "inAppPurchaseAvailabilities" : "subscriptionAvailabilities"
@@ -275,7 +277,15 @@ enum ReleaseProductSelection {
                 let territories = try await list("/v1/\(availabilityType)/\(Self.id(availability))/availableTerritories", type: "territories")
                 result["availability"] = Self.semantic(availability)
                 result["territories"] = territories.map { Self.semantic($0) }
-                if territories.isEmpty { issue(key, "availability_empty", status: "blocked") }
+                // Review without distribution must be explicitly requested for this metadata
+                // version and independently confirmed by the complete Apple selection.
+                if isIAP && item.keepOffSale == true {
+                    if !territories.isEmpty || (try? IAPSaleSettings.futureFlag(availability)) != false {
+                        issue(key, "off_sale_unconfirmed", status: "blocked")
+                    }
+                } else if territories.isEmpty {
+                    issue(key, "availability_empty", status: "blocked")
+                }
             } else { issue(key, "availability_missing", status: "blocked") }
             if isIAP {
                 if let schedule = try await single("\(parentPath)/iapPriceSchedule?include=baseTerritory") {

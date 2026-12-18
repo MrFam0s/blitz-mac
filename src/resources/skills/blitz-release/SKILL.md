@@ -1,6 +1,6 @@
 ---
 name: blitz-release
-description: Check App Store Connect metadata and declarations through Blitz Neo, including Content Rights (Inhaltsrechte), age ratings, mainland China, localizations, previews and availability. Use also for "Update einreichen", release handoffs and submissions with purchases or subscriptions.
+description: Check App Store Connect metadata and declarations through Blitz Neo, including Content Rights (Inhaltsrechte), age ratings, mainland China, localizations, previews, availability and individual In-App Purchase sales (Verkauf pausieren oder fortsetzen). Use also for "Update einreichen", release handoffs and submissions with purchases or subscriptions.
 ---
 
 # Release an app with Blitz Neo
@@ -241,6 +241,38 @@ same provider and app, including evidence recorded in existing project documents
 Skip the CHN procedure when the storefront is confirmed excluded and the request
 does not include it. Keep an unverified territory selection open until resolved.
 
+## Pause or resume one In-App Purchase
+
+For a purchase availability question or **Verkauf pausieren / fortsetzen**, start
+with `~/.blitz/bin/blitz-neo iap --help` or the dedicated `blitz_macos` tools.
+Use the normal Blitz connection. A missing command in the upstream `asc iap`
+tree alone does not require browser sign-in. These operations apply to one
+consumable, non-consumable or non-renewing subscription across every platform of
+the same Store app. Auto-renewable subscriptions have a separate lifecycle.
+
+1. Match the app, account, Apple parent `iapId` and exact StoreKit `productId`
+   with `~/.blitz/bin/asc iap list --app APP_ID --paginate`. A metadata version
+   ID cannot identify a sale. Use `accountKey` and either the existing
+   `operationId` or the verified registered `target` described above.
+2. Read `blitz-neo iap availability --request FILE` or
+   `store_iap_availability_get` with that scope and both product IDs. Report
+   the selection, future territories, Apple product state and restore settings.
+   A read request ends here. A release request alone grants no sale changes.
+3. Before an authorized pause, check [Apple's removal guidance](https://developer.apple.com/help/app-store-connect/manage-in-app-purchases/set-availability-for-in-app-purchases/)
+   about customer notice, ending promotions and notifying Apple. Flag any
+   outstanding steps. Check that the user intends a worldwide pause for the
+   named product. A resume restores exactly the saved territories and future
+   policy from this Mac. If missing, stop and report the gap. Never guess.
+4. Only for the authorized `availableAction`, add the fresh `availabilityDigest`
+   and `confirm: true` to the same scoped request. Run `blitz-neo iap pause` or
+   `blitz-neo iap resume` with `--request FILE` (MCP `store_iap_pause` or
+   `store_iap_resume`). Never delete a purchase, change app-wide availability,
+   switch to a web session or use raw requests as a substitute.
+5. Check the returned selection and future policy. After a timeout, mismatch
+   or uncertain result, read availability first. Never automatically repeat
+   the write. A saved country selection alone cannot prove product approval or
+   storefront visibility. Revalidate any affected prepared release.
+
 ## Prepare without submitting
 
 For a normal update, compare against the source/build proven to back the prior
@@ -273,7 +305,11 @@ review-version IDs. An app update does not implicitly include every pending
 product. Prepare product metadata, review screenshots, pricing and availability
 within the authorized scope before the final workflow. Keep a list of selected
 resource types/IDs and their parent product identities in the private release
-report; the CLI requires only the exact version type/ID pairs.
+report; identify each review item by its exact version type and ID.
+Only when review **without sale** is intended and Apple already shows an
+explicitly configured empty selection with future countries disabled, add
+`"keepOffSale": true` to that `inAppPurchaseVersions` item. This flag never
+changes sale settings. Preserve it when preparing the same selection again.
 
 ## Final guarded workflow
 

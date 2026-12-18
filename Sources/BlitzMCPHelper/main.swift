@@ -28,6 +28,10 @@ struct BlitzMCPHelper {
     static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
+            if arguments == ["iap", "--help"] {
+                print(BlitzReleaseCLI.iapHelp)
+                return
+            }
             if arguments == ["--help"] || arguments == ["release", "--help"] {
                 print(BlitzReleaseCLI.help)
                 return
