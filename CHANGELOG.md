@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.98 (build 121)
+
+- Use the active iPhone Duo display reported by AXe for the live preview and touch checks. This restores the preview on simulators where idb cannot discover the display and prevents input on a different panel after folding.
+
 ## 1.0.98 (build 120)
 
 - Recover project simulators after an Xcode or runtime change. Blitz keeps compatible devices and can reconnect an exact match or create an empty replacement on request. Opening the simulator tab or listing devices never starts or creates one.

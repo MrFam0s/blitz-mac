@@ -30,6 +30,7 @@ final class SimulatorStreamManager {
     private var rendererInitialized = false
     private var selectedDeviceID: String?
     private var fallbackScreens: [SimulatorScreen]?
+    private var nativeDisplay: AXeSimulator.DuoDisplay?
 
     func isPreviewing(_ udid: String) -> Bool {
         isCapturing && selectedDeviceID?.caseInsensitiveCompare(udid) == .orderedSame
@@ -184,8 +185,9 @@ final class SimulatorStreamManager {
             if Self.prefersNativePreview(deviceType: device.deviceTypeIdentifier, integratedScreenCount: screens?.count ?? 0,
                                          viewer: viewer?.kind, screenRecordingAllowed: screenRecordingAllowed,
                                          accessibilityAllowed: accessibilityAllowed) || (duplicateName && fallbackScreens != nil) {
-                let topology = device.deviceTypeIdentifier == SimulatorPose.deviceType && (screens?.count ?? 0) < 2 ? nil : screens
-                startNativePreview(udid: bootedDeviceId, session: session, screens: topology)
+                let isDuo = device.deviceTypeIdentifier == SimulatorPose.deviceType
+                let topology = isDuo && (screens?.count ?? 0) < 2 ? nil : screens
+                startNativePreview(udid: bootedDeviceId, session: session, screens: topology, isDuo: isDuo)
                 return
             }
             // Querying shareable content can ask for screen recording. Defer that decision
@@ -234,7 +236,8 @@ final class SimulatorStreamManager {
 
     /// Device Hub renders foldables in perspective and its remote AX bounds
     /// can belong to either display. Use the verified, flat device framebuffer.
-    private func startNativePreview(udid: String, session: DeviceInteractionService, screens: [SimulatorScreen]?) {
+    private func startNativePreview(udid: String, session: DeviceInteractionService, screens: [SimulatorScreen]?,
+                                    isDuo: Bool = false) {
         usesNativePreview = true
         usesDeviceHub = false
         viewport = nil
@@ -243,6 +246,7 @@ final class SimulatorStreamManager {
         statusMessage = nil
         let previewVisible = self.previewVisible
         nativePreviewTask = Task { [weak self] in
+            if isDuo { await session.prepareDuoPreview() }
             var failures = 0
             while !Task.isCancelled {
                 // Sampling a hidden or completely obscured window adds no visible frames.
@@ -250,7 +254,10 @@ final class SimulatorStreamManager {
                     do {
                         let frame = try await session.captureActiveScreen(udid: udid, screens: screens)
                         guard let self, !Task.isCancelled, self.interaction === session else { return }
-                        if self.devicePointSize != frame.points { self.geometryRevision += 1 }
+                        if self.devicePointSize != frame.points || self.nativeDisplay != frame.display {
+                            self.geometryRevision += 1
+                        }
+                        self.nativeDisplay = frame.display
                         self.devicePointSize = frame.points
                         self.nativeImage = frame.image
                         self.isTouchReady = true
@@ -259,6 +266,7 @@ final class SimulatorStreamManager {
                     } catch {
                         guard let self, !Task.isCancelled, self.interaction === session else { return }
                         if self.isTouchReady { self.geometryRevision += 1 }
+                        self.nativeDisplay = nil
                         self.devicePointSize = nil
                         self.nativeImage = nil
                         self.isTouchReady = false
@@ -272,7 +280,7 @@ final class SimulatorStreamManager {
                             await self.closeInteraction()
                             return
                         }
-                        self.errorMessage = error.localizedDescription
+                        self.errorMessage = Self.previewErrorMessage(error)
                         failures = min(failures + 1, 4)
                     }
                 }
@@ -283,6 +291,14 @@ final class SimulatorStreamManager {
         }
     }
 
+    static func previewErrorMessage(_ error: Error) -> String {
+        if let failure = error as? ProcessRunner.ProcessError,
+           failure.stderr.localizedCaseInsensitiveContains("does not support accessibility display discovery") {
+            return L10n.tr("Für die Vorschau dieses Simulators benötigt Blitz Neo eine aktuelle AXe-Version. Installiere oder aktualisiere AXe und öffne die Vorschau erneut.")
+        }
+        return L10n.tr("Blitz Neo konnte das aktive Simulator-Display nicht erfassen. Die Vorschau wird automatisch erneut geladen.")
+    }
+
     /// Taps use the geometry that was visible when the gesture began. Drop
     /// gestures that cross a fold, rotation, project change or capture restart.
     func acceptsTouch(udid: String, viewport expected: DeviceHubScreenGeometry.Viewport?, points: CGSize) async -> Bool {
@@ -290,8 +306,8 @@ final class SimulatorStreamManager {
         let revision = geometryRevision
         if usesNativePreview {
             guard let interaction, points == devicePointSize else { return false }
-            let active = try? await interaction.applicationScreenSize(udid: udid)
-            return active == points && isTouchReady && self.interaction === interaction && revision == geometryRevision
+            let active = await interaction.matchesNativeDisplay(udid: udid, points: points, display: nativeDisplay)
+            return active && isTouchReady && self.interaction === interaction && revision == geometryRevision
         }
         guard let expected else { return !usesDeviceHub } // Calibrated classic Simulator window.
         guard points == devicePointSize, let interaction else { return false }
@@ -317,6 +333,7 @@ final class SimulatorStreamManager {
         fallbackScreens = nil
         usesDeviceHub = false
         viewport = nil
+        nativeDisplay = nil
         nativeImage = nil
         devicePointSize = nil
         isTouchReady = false

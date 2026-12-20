@@ -318,6 +318,8 @@
 "Screenshot sichern …" = "Save Screenshot…";
 "Das aktive Simulator-Display ist noch nicht eindeutig. Öffne die App im Simulator und versuche es erneut." = "The active simulator display is not yet clear. Open the app in the simulator and try again.";
 "Das Simulator-Display hat sich während der Aufnahme geändert. Bitte nimm den Screenshot erneut auf." = "The simulator display changed during capture. Take the screenshot again.";
+"Für die Vorschau dieses Simulators benötigt Blitz Neo eine aktuelle AXe-Version. Installiere oder aktualisiere AXe und öffne die Vorschau erneut." = "Blitz Neo needs an up-to-date version of AXe to preview this simulator. Install or update AXe and reopen the preview.";
+"Blitz Neo konnte das aktive Simulator-Display nicht erfassen. Die Vorschau wird automatisch erneut geladen." = "Blitz Neo couldn't capture the active simulator display. The preview will retry automatically.";
 "Faltposition" = "Device pose";
 "Geschlossen" = "Closed";
 "Teilweise geöffnet" = "Partially open";

@@ -9,8 +9,8 @@ extension AXeSimulator {
                                   helpFlag: "--help-hidden")
     }
 
-    private struct Inventory: Decodable {
-        struct Screen: Decodable {
+    fileprivate struct Inventory: Decodable {
+        struct Screen: Decodable, Equatable {
             let id: Int
             let uuid: UUID
             let role: String
@@ -23,6 +23,16 @@ extension AXeSimulator {
         let activeScreen: Screen
     }
 
+    /// Two displays (or two boots) can have the same size. Keep the identity
+    /// that was verified for the visible frame until the gesture is checked.
+    struct DuoDisplay: Equatable {
+        fileprivate let udid: UUID
+        fileprivate let screen: Inventory.Screen
+        fileprivate let bootIdentity: String
+
+        var points: CGSize { CGSize(width: screen.width, height: screen.height) }
+    }
+
     private struct BootInventory: Decodable {
         struct Panel: Decodable {
             struct Identity: Decodable {
@@ -30,6 +40,9 @@ extension AXeSimulator {
                 let uniqueID: UUID
             }
             let identity: Identity
+            let active: Bool?
+            let currentOrientation: String?
+            let pointScale: Double?
         }
         let requestedSimulatorUDID: UUID
         let activePanel: Panel
@@ -57,36 +70,47 @@ extension AXeSimulator {
 
     private struct Result<Payload: Decodable>: Decodable { let result: Payload }
 
-    /// The user's export uses AXe's selected-panel capture. Continuous preview
-    /// frames and input do not spawn this sequence of measurement processes.
-    func captureActiveDuoPNG(udid: String, using path: String) async throws -> Data {
-        func result<T: Decodable>(_ args: [String], command: String) async throws -> T {
-            let text = try await runJSON(path, arguments: args)
-            guard let response = try? JSONDecoder().decode(Response<Result<T>>.self, from: Data(text.utf8)),
-                  !response.didError, response.command == command else { throw SimulatorScreen.ScreenError.ambiguous }
-            return response.data.result
-        }
+    private func result<T: Decodable>(_ path: String, _ args: [String], command: String) async throws -> T {
+        try Task.checkCancellation()
+        let text = try await runJSON(path, arguments: args)
+        try Task.checkCancellation()
+        guard let response = try? JSONDecoder().decode(Response<Result<T>>.self, from: Data(text.utf8)),
+              !response.didError, response.command == command else { throw SimulatorScreen.ScreenError.ambiguous }
+        return response.data.result
+    }
 
-        let inventory: Inventory = try await result(["displays", "--udid", udid], command: "displays")
+    func activeDuoDisplay(udid: String, using path: String) async throws -> DuoDisplay {
+        let inventory: Inventory = try await result(path, ["displays", "--udid", udid], command: "displays")
         let screen = inventory.activeScreen
         guard inventory.udid == UUID(uuidString: udid), ["inner", "outer"].contains(screen.role),
+              screen.id >= 0, [0, 90, 180, 270].contains(screen.rotation),
               screen.width > 0, screen.height > 0, screen.scale > 0 else { throw SimulatorScreen.ScreenError.ambiguous }
-        let boot: BootInventory = try await result(["displays", "--udid", udid, "--verbose"], command: "displays")
-        guard boot.requestedSimulatorUDID == inventory.udid, boot.activePanel.identity.displayID == screen.id,
-              boot.activePanel.identity.uniqueID == screen.uuid, !boot.bootIdentity.isEmpty else { throw SimulatorScreen.ScreenError.changed }
+        let boot: BootInventory = try await result(path, ["displays", "--udid", udid, "--verbose"], command: "displays")
+        let panel = boot.activePanel
+        guard boot.requestedSimulatorUDID == inventory.udid, panel.identity.displayID == screen.id,
+              panel.identity.uniqueID == screen.uuid, !boot.bootIdentity.isEmpty, panel.active != false,
+              panel.currentOrientation == nil || panel.currentOrientation == "rot\(screen.rotation)",
+              panel.pointScale == nil || panel.pointScale == screen.scale else { throw SimulatorScreen.ScreenError.changed }
+        return DuoDisplay(udid: inventory.udid, screen: screen, bootIdentity: boot.bootIdentity)
+    }
 
+    func captureActiveDuoPNG(udid: String, using path: String) async throws -> Data {
+        try await captureActiveDuo(udid: udid, using: path).png
+    }
+
+    func captureActiveDuo(udid: String, using path: String) async throws -> (png: Data, display: DuoDisplay) {
+        let display = try await activeDuoDisplay(udid: udid, using: path)
+        let screen = display.screen
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: temporary) }
-        try Task.checkCancellation()
-        let receipt: CaptureReceipt = try await result([
+        let receipt: CaptureReceipt = try await result(path, [
             "screenshot", "--udid", udid, "--screen-id", String(screen.id), "--screen-uuid", screen.uuid.uuidString,
-            "--expected-boot", boot.bootIdentity, "--output", temporary.path, "--verbose"
+            "--expected-boot", display.bootIdentity, "--output", temporary.path, "--verbose"
         ], command: "screenshot")
-        try Task.checkCancellation()
         let observation = receipt.before.observation
-        guard observation == receipt.after.observation, observation.simulatorUDID == inventory.udid,
+        guard observation == receipt.after.observation, observation.simulatorUDID == display.udid,
               observation.screenID == screen.id, observation.screenUniqueID == screen.uuid,
-              observation.bootIdentity == boot.bootIdentity, observation.rotation == screen.rotation,
+              observation.bootIdentity == display.bootIdentity, observation.rotation == screen.rotation,
               observation.scale == screen.scale, Double(receipt.width) == screen.width * screen.scale,
               Double(receipt.height) == screen.height * screen.scale else { throw SimulatorScreen.ScreenError.changed }
 
@@ -96,6 +120,6 @@ extension AXeSimulator {
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               properties[kCGImagePropertyPixelWidth] as? Int == receipt.width,
               properties[kCGImagePropertyPixelHeight] as? Int == receipt.height else { throw SimulatorScreen.ScreenError.changed }
-        return png
+        return (png, display)
     }
 }
