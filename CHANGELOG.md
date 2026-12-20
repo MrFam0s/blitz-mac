@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.98 (build 122)
+
+- Downsample project and App Store Connect icons to the actual display resolution so fine lines stay smooth at small sizes.
+
 ## 1.0.98 (build 121)
 
 - Use the active iPhone Duo display reported by AXe for the live preview and touch checks. This restores the preview on simulators where idb cannot discover the display and prevents input on a different panel after folding.

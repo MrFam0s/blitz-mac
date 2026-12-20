@@ -430,7 +430,7 @@ struct DashboardView: View {
     private func ascIcon(for row: DashboardAppRow) -> some View {
         if let iconURL = row.iconURL {
             DashboardRemoteIconView(url: iconURL, refreshRevision: dashboardSummary.iconRefreshRevision,
-                                    cornerRadius: entrySize.cornerRadius) {
+                                    size: entrySize.icon, cornerRadius: entrySize.cornerRadius) {
                 fallbackIcon(name: row.name)
             }
         } else {
