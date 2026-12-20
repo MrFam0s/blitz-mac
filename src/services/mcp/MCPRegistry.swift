@@ -162,22 +162,40 @@ enum MCPRegistry {
         ))
 
         // -- Simulator --
+        let simulatorScope: [String: Any] = [
+            "projectId": ["type": "string", "description": "Exact registered Blitz project ID"],
+            "profileId": ["type": "string", "description": "Default primary, or an explicitly registered profile"]
+        ]
         tools.append(tool(
             name: "simulator_list_devices",
-            description: "List all simulators and physical devices",
-            properties: [:],
-            required: []
+            description: "List usable iOS simulators without changing state. Optionally scope to a project and profile. Defaults to the visible project.",
+            properties: simulatorScope, required: []
         ))
-
+        tools.append(tool(
+            name: "simulator_project_status",
+            description: "Read a registered project's simulator identity, last runtime, binding, diagnosis and proposed action. Only udid is a verified selection. Never creates, starts or switches projects.",
+            properties: simulatorScope, required: ["projectId"]
+        ))
+        tools.append(tool(
+            name: "simulator_repair",
+            description: "Repair this project's saved simulator. Can create one empty device when no match exists. Never boots or switches the visible project.",
+            properties: simulatorScope, required: ["projectId"]
+        ))
+        tools.append(tool(
+            name: "simulator_start",
+            description: "Explicitly start this project simulator, repairing its binding first if needed. May create one empty replacement. Does not switch projects.",
+            properties: simulatorScope, required: ["projectId"]
+        ))
         tools.append(tool(
             name: "simulator_select_device",
-            description: "Select and boot a simulator by UDID",
-            properties: [
-                "udid": ["type": "string", "description": "Device UDID"]
-            ],
-            required: ["udid"]
+            description: "Save a specific usable simulator without starting it. Supply purpose to explicitly register an additional named profile.",
+            properties: simulatorScope.merging([
+                "udid": ["type": "string", "description": "Exact device UDID"],
+                "purpose": ["type": "string", "enum": ["standard", "duo", "screenshot"]],
+                "pinnedRuntime": ["type": "string", "description": "Exact installed runtime identifier or numeric version. Omit to keep the binding, empty string to remove it."]
+            ]) { _, value in value },
+            required: ["projectId", "udid"]
         ))
-
 
         tools.append(tool(
             name: "simulator_set_pose",
@@ -527,7 +545,7 @@ enum MCPRegistry {
             return .navigation
         case "project_list", "project_get_active", "get_release_context", "get_release_targets", "release_prepare", "release_prepare_resubmission", "release_prepare_draft_refresh", "release_validate", "release_status":
             return .query
-        case "simulator_list_devices":
+        case "simulator_list_devices", "simulator_project_status":
             return .query
         case "settings_get":
             return .query
@@ -537,7 +555,7 @@ enum MCPRegistry {
         // Mutations
         case "project_open", "project_create", "project_import", "project_close":
             return .projectMutation
-        case "simulator_select_device", "simulator_set_pose":
+        case "simulator_select_device", "simulator_repair", "simulator_start", "simulator_set_pose":
             return .simulatorControl
         case "settings_update", "settings_save":
             return .settingsMutation

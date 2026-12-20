@@ -78,8 +78,19 @@ instructions for Codex and Claude Code. A request such as “test the app and ta
 screenshot” uses the project's simulator for iOS and iPadOS, or the Mac for a
 native macOS target. Registered projects also receive the skill at startup.
 
-Select the project's simulator with `blitz_macos.simulator_select_device` and pass its UDID to
-`blitz-iphone` for taps, swipes and screenshots. To launch a demo on the simulator,
+Call `blitz_macos.simulator_project_status` with the registered `projectId`
+and an optional `profileId` (default `primary`). This and `simulator_list_devices`
+are read-only. Check `diagnosis` and `proposedAction` before using the returned
+`udid`. A `candidateUDID` is only a proposed replacement. `simulator_repair`
+reconnects one exact match or creates an empty replacement on a compatible
+stable runtime. `simulator_start` also boots it. Neither switches the visible project.
+
+Use `simulator_select_device` with `projectId` and an explicit `udid` to save a
+choice without booting. Add `profileId` and `purpose` (`standard`, `duo` or
+`screenshot`) to register a separate device. A `pinnedRuntime` may be an exact
+runtime ID or numeric version. Omit it to preserve the pin or pass an empty
+string to clear it. A vanished legacy UDID without device evidence requires an
+explicit choice. Pass the verified UDID to `blitz-iphone` for taps, swipes and screenshots. To launch a demo on the simulator,
 call `launch_app` with that explicit `udid`, the installed app's `bundleId` and
 `launchArguments: ["--demo"]` if the app supports that flag. Each string is one
 argument. Supplying the array restarts just that app. Use `[]` to restart in
@@ -93,11 +104,11 @@ permission for Blitz Neo. When AXe hinge support is unavailable, Blitz can use X
 Device Hub with Accessibility permission for Blitz Neo.
 
 On iPhone Duo, the native screenshot export and the updated iPhone MCP
-(`0.1.18-blitz.4`) use a compatible AXe to identify the active panel even when
+(`0.1.18-blitz.5`) use a compatible AXe to identify the active panel even when
 the app occupies only part of it. In `get_screenshot`, use `display: "outer"`
 or `"inner"` to require that panel. The native PNG retains its full resolution.
 If your Codex configuration has an `enabled_tools` list for `blitz_macos`,
-include `simulator_set_pose` to expose it to the chat.
+include the simulator tools above and `simulator_set_pose` to expose them to the chat.
 
 To update, quit Blitz Neo and replace it using the latest DMG. The current in-app
 updater does not install DMG downloads; a regular GitHub release does not change

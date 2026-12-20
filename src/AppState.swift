@@ -182,7 +182,7 @@ final class AppState {
     private var simulatorActionTask: Task<Bool, Never>?
     private var simulatorActionRevision = 0
     private enum SimulatorAction: Equatable {
-        case previewRunning, start, select(String)
+        case previewRunning, start, select(String, removePin: Bool)
     }
 
     func showRunningProjectSimulator() async {
@@ -196,8 +196,8 @@ final class AppState {
     }
 
     @discardableResult
-    func startProjectSimulator(selecting udid: String? = nil) async -> Bool {
-        await updateProjectSimulator(udid.map(SimulatorAction.select) ?? .start)
+    func startProjectSimulator(selecting udid: String? = nil, removePin: Bool = false) async -> Bool {
+        await updateProjectSimulator(udid.map { .select($0, removePin: removePin) } ?? .start)
     }
 
     /// Serialize stream changes so a late capture cannot take over a new project.
@@ -224,13 +224,14 @@ final class AppState {
             case .start:
                 guard await simulatorManager.startSelectedDevice(for: project) else { return false }
                 device = simulatorManager.bootedDeviceId
-            case .select(let udid):
-                guard await simulatorManager.selectDevice(udid, for: project) else { return false }
+            case .select(let udid, let removePin):
+                guard await simulatorManager.selectDevice(udid, for: project, removePin: removePin) else { return false }
                 device = simulatorManager.bootedDeviceId
+                if device == nil { return activeProjectId == project?.id && !Task.isCancelled }
             }
             guard let device, activeProjectId == project?.id, !Task.isCancelled else { return false }
             if activeTab == .app && activeAppSubTab == .simulator {
-                await simulatorStream.startStreaming(bootedDeviceId: device, openViewerIfNeeded: action != .previewRunning)
+                await simulatorStream.startStreaming(bootedDeviceId: device, openViewerIfNeeded: action == .start)
             }
             return !Task.isCancelled
         }

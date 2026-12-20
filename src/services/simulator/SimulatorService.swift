@@ -9,6 +9,9 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 actor SimulatorService: SimulatorDeviceService {
     private let simctl = SimctlClient()
 
+    func inventory() async throws -> SimulatorInventory { try await simctl.inventory() }
+    func create(_ plan: SimulatorCreation) async throws -> String { try await simctl.create(plan) }
+
     /// List all available simulators
     func listDevices() async throws -> [SimctlClient.SimctlDevice] {
         try await simctl.listDevices()

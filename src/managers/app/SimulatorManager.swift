@@ -1,7 +1,8 @@
 import Foundation
 
 protocol SimulatorDeviceService: Sendable {
-    func listDevices() async throws -> [SimctlClient.SimctlDevice]
+    func inventory() async throws -> SimulatorInventory
+    func create(_ plan: SimulatorCreation) async throws -> String
     func bootInBackground(udid: String) async throws
 }
 
@@ -14,105 +15,129 @@ final class SimulatorManager {
     private(set) var isBooting = false
     private(set) var bootingDeviceName: String?
     private(set) var errorMessage: String?
+    private(set) var recovery: SimulatorResolution?
+    private(set) var pinnedRuntime: String?
+    private(set) var createdMessage: String?
+    private(set) var canStart = false
     private var revision = 0
-    private var savedSelections: [String: String] = [:]
-    private let service: any SimulatorDeviceService
-    private let saveSelection: (Project, String) throws -> Void
+    private var active: Project?
+    let coordinator: ProjectSimulatorCoordinator
 
     var bootedDeviceId: String? {
-        guard let selectedDeviceID else { return nil }
+        guard let selectedDeviceID, canStart else { return nil }
         return simulators.first {
             $0.isBooted && $0.udid.caseInsensitiveCompare(selectedDeviceID) == .orderedSame && $0.supportsAppInteraction
         }?.udid
     }
 
-    init(
-        service: any SimulatorDeviceService = SimulatorService(),
-        saveSelection: @escaping (Project, String) throws -> Void = { project, udid in
-            let storage = ProjectStorage()
-            guard var metadata = storage.readMetadata(projectId: project.id) else {
-                throw SimulatorSelectionError.projectUnavailable
-            }
-            metadata.simulatorUDID = udid
-            try storage.writeMetadata(projectId: project.id, metadata: metadata)
-        }
-    ) {
-        self.service = service
-        self.saveSelection = saveSelection
+    init(service: any SimulatorDeviceService = SimulatorService(), store: any SimulatorPreferences = ProjectSimulatorStore()) {
+        coordinator = ProjectSimulatorCoordinator(service: service, store: store)
     }
 
-    /// Restore a project's choice without booting or adopting another running device.
+    /// The registered file is authoritative, even when the visible project did not change.
     func activate(project: Project?) {
-        guard projectID != project?.id else { return }
+        let changed = projectID != project?.id || active?.path != project?.path ||
+            active?.selectedReleaseTarget != project?.selectedReleaseTarget
+        active = project
+        let saved: SimulatorRecord?
+        do {
+            saved = try project.flatMap { $0.platform == .iOS
+                ? try coordinator.store.read($0, profileID: ProjectSimulatorProfile.primary) : nil }
+        } catch {
+            if !changed {
+                canStart = false
+                simulators = []
+                errorMessage = SimulatorProblem.classify(error).message
+                return
+            }
+            saved = nil
+        }
+        guard changed || selectedDeviceID != saved?.udid || pinnedRuntime != saved?.profile?.pinnedRuntime else { return }
         revision += 1
         projectID = project?.id
-        selectedDeviceID = project.flatMap { savedSelections[$0.id] ?? $0.metadata.simulatorUDID }
+        selectedDeviceID = saved?.udid
+        simulators = []
+        canStart = false
         isBooting = false
         bootingDeviceName = nil
         errorMessage = nil
+        recovery = nil
+        pinnedRuntime = saved?.profile?.pinnedRuntime
+        createdMessage = nil
+    }
+
+    private func display(_ result: SimulatorResolution) {
+        let previous = selectedDeviceID
+        simulators = result.choices
+        selectedDeviceID = result.record.udid
+        canStart = [.none, .reuse, .create].contains(result.action)
+        recovery = result.action == .none ? nil : result
+        pinnedRuntime = result.record.profile?.pinnedRuntime
+        if !result.created && (result.record.udid != previous || result.action != .none) { createdMessage = nil }
+        if result.created { createdMessage = result.message }
+        errorMessage = result.action == .retry ? result.message : nil
     }
 
     @discardableResult
     func loadSimulators() async -> Bool {
         let token = revision
         do {
-            let devices = try await service.listDevices()
-            guard token == revision, !Task.isCancelled else { return false }
-            simulators = devices.map {
-                SimulatorInfo(udid: $0.udid, name: $0.name, state: $0.state,
-                              deviceTypeIdentifier: $0.deviceTypeIdentifier, lastBootedAt: $0.lastBootedAt)
+            if let active, active.platform == .iOS {
+                let result = try await coordinator.run(.status, project: active, isCurrent: { self.revision == token })
+                guard token == revision, !Task.isCancelled else { return false }
+                display(result)
+                return result.action != .retry
             }
+            let inventory = try await coordinator.service.inventory()
+            guard token == revision, !Task.isCancelled else { return false }
+            simulators = inventory.choices(minimum: nil)
+            errorMessage = nil
             return true
         } catch {
             guard token == revision, !Task.isCancelled else { return false }
-            errorMessage = L10n.tr("Simulatoren konnten nicht geladen werden. Prüfe, ob Xcode installiert ist, und versuche es erneut.")
+            simulators = []
+            canStart = false
+            errorMessage = SimulatorProblem.classify(error).message
             return false
         }
     }
 
-    /// Tab navigation observes CoreSimulator. Only an explicit user action may boot a device.
     func runningDeviceForPreview(in project: Project?) async -> String? {
         activate(project: project)
-        guard project?.platform == .iOS else { return nil }
-        errorMessage = nil
-        guard await loadSimulators(), projectID == project?.id else { return nil }
+        guard project?.platform == .iOS, await loadSimulators(), projectID == project?.id else { return nil }
         return bootedDeviceId
     }
 
-    /// An explicit choice is persisted before starting it. A failed boot can be retried.
-    @discardableResult
-    func selectDevice(_ udid: String, for project: Project?) async -> Bool {
-        activate(project: project)
-        guard let project, project.platform == .iOS else {
-            errorMessage = L10n.tr("Wähle zuerst ein iOS-Projekt und anschließend einen Simulator.")
-            return false
-        }
-        guard !isBooting else { return false }
+    /// MCP may address a background project. Only a verified primary write may update the visible choice.
+    func perform(_ operation: SimulatorOperation, project: Project, profileID: String, fromUI: Bool = false) async throws -> SimulatorResolution {
         let token = revision
-        isBooting = true
-        defer { if token == revision { isBooting = false } }
-        errorMessage = nil
-        await loadSimulators()
-        guard token == revision, !Task.isCancelled, errorMessage == nil else { return false }
-        guard let device = simulators.first(where: { $0.udid.caseInsensitiveCompare(udid) == .orderedSame }),
-              device.supportsAppInteraction else {
-            errorMessage = L10n.tr("Dieser Simulator ist nicht verfügbar oder wird nicht unterstützt. Wähle ein anderes Gerät.")
-            return false
+        let result = try await coordinator.run(operation, project: project, profileID: profileID,
+            isCurrent: { !fromUI || self.revision == token && self.projectID == project.id })
+        if operation != .status, profileID == ProjectSimulatorProfile.primary, result.action == .none,
+           projectID == project.id, let active, active.selectedReleaseTarget == project.selectedReleaseTarget,
+           URL(fileURLWithPath: active.path).resolvingSymlinksInPath().path == result.record.root.path {
+            display(result)
         }
-        do {
-            try saveSelection(project, device.udid)
-        } catch {
-            errorMessage = L10n.tr("Der Simulator für dieses Projekt konnte nicht gespeichert werden: \(error.localizedDescription)")
-            return false
-        }
-        savedSelections[project.id] = device.udid
-        selectedDeviceID = device.udid
-        isBooting = false
-        return await startSelectedDevice(for: project)
+        return result
+    }
+
+    /// Selecting, repairing and starting are separate actions.
+    @discardableResult
+    func selectDevice(_ udid: String, for project: Project?, removePin: Bool = false) async -> Bool {
+        await performVisible(.select(udid: udid, purpose: nil, pinnedRuntime: removePin ? "" : nil), project: project)
+    }
+
+    @discardableResult
+    func repairSelectedDevice(for project: Project?) async -> Bool {
+        await performVisible(.repair, project: project)
     }
 
     @discardableResult
     func startSelectedDevice(for project: Project?) async -> Bool {
+        await performVisible(.start, project: project)
+    }
+
+    private func performVisible(_ operation: SimulatorOperation, project: Project?) async -> Bool {
         activate(project: project)
         guard let project, project.platform == .iOS else {
             errorMessage = L10n.tr("Wähle ein iOS-Projekt, um einen Simulator zu verwenden.")
@@ -122,37 +147,30 @@ final class SimulatorManager {
         let token = revision
         isBooting = true
         errorMessage = nil
+        createdMessage = nil
+        bootingDeviceName = simulators.first { $0.udid == selectedDeviceID }?.name
         defer {
             if token == revision { isBooting = false; bootingDeviceName = nil }
         }
-        await loadSimulators()
-        guard token == revision, !Task.isCancelled, errorMessage == nil else { return false }
-        guard let selectedDeviceID else { return false }
-        guard let device = simulators.first(where: { $0.udid.caseInsensitiveCompare(selectedDeviceID) == .orderedSame }),
-              device.supportsAppInteraction else {
-            errorMessage = L10n.tr("Der gespeicherte Simulator ist nicht verfügbar. Wähle ein anderes Gerät für dieses Projekt.")
-            return false
-        }
-        bootingDeviceName = device.name
         do {
-            if !device.isBooted { try await service.bootInBackground(udid: device.udid) }
+            let result = try await perform(operation, project: project, profileID: ProjectSimulatorProfile.primary, fromUI: true)
             guard token == revision, !Task.isCancelled else { return false }
-            await loadSimulators()
-            guard token == revision, !Task.isCancelled else { return false }
-            guard bootedDeviceId == device.udid else {
-                errorMessage = L10n.tr("Der Simulator konnte nicht vollständig gestartet werden. Versuche es erneut.")
+            if result.action != .none {
+                display(result)
+                errorMessage = result.message
                 return false
             }
             return true
         } catch {
             guard token == revision, !Task.isCancelled else { return false }
-            errorMessage = L10n.tr("\(device.name) konnte nicht gestartet werden: \(error.localizedDescription)")
+            errorMessage = SimulatorProblem.classify(error).message
             return false
         }
     }
-}
 
-enum SimulatorSelectionError: LocalizedError {
-    case projectUnavailable
-    var errorDescription: String? { L10n.tr("Der Projektordner konnte nicht gelesen werden.") }
+    func requiresUnpin(_ device: SimulatorInfo) -> Bool {
+        guard let pin = pinnedRuntime else { return false }
+        if let version = SimulatorVersion(pin) { return device.runtimeVersion.flatMap(SimulatorVersion.init) != version }
+        return pin != device.runtimeIdentifier
+    }
 }

@@ -126,8 +126,20 @@ struct ProjectRepository {
         var migrated = metadata
         migrated.materializeReleaseTargets()
         try migrated.validateReleaseTargetConfiguration()
-        let data = try encoder.encode(migrated)
-        try data.write(to: blitzDir.appendingPathComponent("project.json"), options: .atomic)
+        let encoded = try encoder.encode(migrated)
+        let file = blitzDir.appendingPathComponent("project.json")
+        try ProjectMetadataAccess.locked(blitzDir) {
+            var json = try ProjectMetadataAccess.object(encoded)
+            if FileManager.default.fileExists(atPath: file.path) {
+                let current = try ProjectMetadataAccess.object(Data(contentsOf: file))
+                // Only ProjectSimulatorStore edits existing selections. A stale non-simulator
+                // write (e.g. lastOpenedAt) must not resurrect the previous UDID.
+                for key in ProjectMetadataAccess.keys { json[key] = current[key] }
+                let known = Set(BlitzProjectMetadata.CodingKeys.allCases.map(\.rawValue))
+                for (key, value) in current where !known.contains(key) { json[key] = value }
+            }
+            try ProjectMetadataAccess.encode(json).write(to: file, options: .atomic)
+        }
     }
 
     func deleteProject(projectId: String) throws {

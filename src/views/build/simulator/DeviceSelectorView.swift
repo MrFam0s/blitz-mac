@@ -4,6 +4,8 @@ import SwiftUI
 struct DeviceSelectorView: View {
     @Bindable var appState: AppState
     @State private var viewerError: String?
+    @State private var unpinChoice: SimulatorInfo?
+    @State private var choiceProject: String?
 
     private var supportedSimulators: [SimulatorInfo] {
         appState.simulatorManager.simulators.filter {
@@ -16,11 +18,16 @@ struct DeviceSelectorView: View {
             Section(L10n.tr("Simulatoren")) {
                 ForEach(supportedSimulators) { sim in
                     Button(action: {
-                        Task { await selectSimulator(sim) }
+                        if appState.simulatorManager.requiresUnpin(sim) {
+                            choiceProject = appState.activeProjectId
+                            unpinChoice = sim
+                        } else {
+                            Task { await appState.startProjectSimulator(selecting: sim.udid) }
+                        }
                     }) {
                         HStack {
-                            Text(sim.name)
-                            if sim.udid == appState.simulatorManager.selectedDeviceID {
+                            Text(verbatim: "\(sim.name) · iOS \(sim.runtimeVersion ?? "–") · \(sim.udid.suffix(8))")
+                            if appState.simulatorManager.selectedDeviceID?.caseInsensitiveCompare(sim.udid) == .orderedSame {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -67,7 +74,7 @@ struct DeviceSelectorView: View {
             HStack(spacing: 4) {
                 Image(systemName: "iphone")
                 if let bootedId = appState.simulatorManager.selectedDeviceID,
-                   let sim = appState.simulatorManager.simulators.first(where: { $0.udid == bootedId }) {
+                   let sim = appState.simulatorManager.simulators.first(where: { $0.udid.caseInsensitiveCompare(bootedId) == .orderedSame }) {
                     Text(sim.name)
                         .font(.system(size: 11))
                 } else {
@@ -85,12 +92,21 @@ struct DeviceSelectorView: View {
         )) {} message: {
             Text(viewerError ?? "")
         }
+        .confirmationDialog(L10n.tr("Festgelegte Laufzeit ändern?"), isPresented: Binding(
+            get: { unpinChoice != nil }, set: { if !$0 { unpinChoice = nil } }
+        ), presenting: unpinChoice) { sim in
+            Button(L10n.tr("Bindung lösen und auswählen")) {
+                Task {
+                    guard choiceProject == appState.activeProjectId else { return }
+                    await appState.startProjectSimulator(selecting: sim.udid, removePin: true)
+                }
+            }
+            Button(L10n.tr("Abbrechen"), role: .cancel) {}
+        } message: { sim in
+            Text(L10n.tr("Für „\(sim.name)“ mit iOS \(sim.runtimeVersion ?? "–") muss die bisherige Versionsbindung aufgehoben werden."))
+        }
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help(L10n.tr("Simulator für dieses Projekt auswählen und merken"))
-    }
-
-    private func selectSimulator(_ sim: SimulatorInfo) async {
-        await appState.startProjectSimulator(selecting: sim.udid)
     }
 }
