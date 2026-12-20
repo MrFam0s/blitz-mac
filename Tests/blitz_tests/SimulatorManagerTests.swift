@@ -70,6 +70,9 @@ import Testing
     let manager = SimulatorManager(service: driver, saveSelection: { saved[$0.id] = $1 })
     #expect(await manager.selectDevice("mine", for: simProject("one")))
     #expect(saved == ["one": "mine"])
+    #expect(await driver.bootCalls.isEmpty)
+    #expect(manager.bootedDeviceId == nil)
+    #expect(await manager.startSelectedDevice(for: simProject("one")))
     #expect(manager.bootedDeviceId == "mine")
     manager.activate(project: simProject("two", selected: "other"))
     #expect(await manager.startSelectedDevice(for: simProject("two", selected: "other")))
@@ -100,7 +103,7 @@ import Testing
         let manager = SimulatorManager(service: driver, saveSelection: { _, _ in throw CocoaError(.fileWriteNoPermission) })
         #expect(await manager.selectDevice("mine", for: simProject("one")) == false)
         #expect(manager.selectedDeviceID == nil)
-        #expect(manager.errorMessage?.contains("save") == true)
+        #expect(manager.errorMessage == SimulatorProblem.permission.message)
         #expect(await driver.bootCalls.isEmpty)
     }
 }
@@ -392,6 +395,38 @@ private func simDevice(_ id: String, booted: Bool = false) -> SimctlClient.Simct
           deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-17", lastBootedAt: nil)
 }
 
+private final class SimulatorTestPreferences: SimulatorPreferences {
+    var selections: [String: ProjectSimulatorProfile] = [:]
+    var projects: [String: Project] = [:]
+    let persist: (Project, String) throws -> Void
+    init(_ persist: @escaping (Project, String) throws -> Void) { self.persist = persist }
+
+    func registered(_ id: String) throws -> Project {
+        guard let project = projects[id] else { throw SimulatorProblem.registration }
+        return project
+    }
+
+    func read(_ project: Project, profileID: String) throws -> SimulatorRecord {
+        projects[project.id] = project
+        let saved = selections[project.id]
+        return .init(projectID: project.id, root: URL(fileURLWithPath: project.path).resolvingSymlinksInPath(),
+                     profileID: profileID, udid: saved?.udid ?? project.metadata.simulatorUDID, profile: saved)
+    }
+
+    func save(_ selection: ProjectSimulatorProfile, replacing record: SimulatorRecord) throws {
+        if record.udid?.caseInsensitiveCompare(selection.udid) != .orderedSame {
+            try persist(registered(record.projectID), selection.udid)
+        }
+        selections[record.projectID] = selection
+    }
+}
+
+private extension SimulatorManager {
+    convenience init(service: SimulatorTestDriver, saveSelection: @escaping (Project, String) throws -> Void) {
+        self.init(service: service, store: SimulatorTestPreferences(saveSelection))
+    }
+}
+
 private actor SimulatorTestDriver: SimulatorDeviceService {
     var devices: [SimctlClient.SimctlDevice]
     var bootCalls: [String] = []
@@ -408,6 +443,19 @@ private actor SimulatorTestDriver: SimulatorDeviceService {
             throw CocoaError(.fileReadUnknown)
         }
         return devices
+    }
+    func inventory() async throws -> SimulatorInventory {
+        var devices = try await listDevices()
+        for i in devices.indices { devices[i].runtimeIdentifier = "runtime" }
+        let types = Set(devices.compactMap(\.deviceTypeIdentifier)).map { SimulatorInventory.DeviceType(identifier: $0) }
+        return try SimulatorInventory(devices: devices, runtimes: [
+            .init(identifier: "runtime", version: "23.1", name: "iOS", isAvailable: true,
+                  supportedDeviceTypes: types, platform: "iOS")
+        ], types: types)
+    }
+    func create(_ plan: SimulatorCreation) async throws -> String {
+        Issue.record("Unexpected simulator creation")
+        throw SimulatorProblem.changed
     }
     func bootInBackground(udid: String) async throws {
         bootCalls.append(udid)

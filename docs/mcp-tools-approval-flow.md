@@ -64,8 +64,11 @@ Static definitions for all ~31 MCP tools. Returns `[[String: Any]]` for the `too
 | `project_create`          | Create new project (name + type)                                | **Yes**   |
 | `project_import`          | Import external project (path + type)                           | **Yes**   |
 | `project_close`           | Close current project                                           | **Yes**   |
-| `simulator_list_devices`  | List simulators + physical devices                              | No        |
-| `simulator_select_device` | Select/boot a simulator by UDID                                 | **Yes**   |
+| `simulator_list_devices`  | List usable simulators for an optional project and profile       | No        |
+| `simulator_project_status` | Inspect an explicit project's simulator and recovery plan       | No        |
+| `simulator_select_device` | Save an explicit project, profile and UDID without booting       | **Yes**   |
+| `simulator_repair`        | Reconnect or create a matching project device without booting   | **Yes**   |
+| `simulator_start`         | Resolve, repair if needed and boot the project device            | **Yes**   |
 | `simulator_set_pose`      | Request a fold position on the project’s selected iPhone Duo     | **Yes**   |
 | `simulator_start_streaming` | Start screen capture stream                                   | **Yes**   |
 | `simulator_stop_streaming`  | Stop screen capture stream                                    | **Yes**   |

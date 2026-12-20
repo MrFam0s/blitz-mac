@@ -24,21 +24,21 @@ index 4bb53c9..008f825 100644
  ### list_apps
 
 diff --git a/package-lock.json b/package-lock.json
-index d6a1828..718ddcb 100644
+index d6a1828..38b77a1 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,15 +1,14 @@
  {
    "name": "@blitzdev/iphone-mcp",
 -  "version": "0.1.18",
-+  "version": "0.1.18-blitz.4",
++  "version": "0.1.18-blitz.5",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
      "": {
        "name": "@blitzdev/iphone-mcp",
 -      "version": "0.1.18",
-+      "version": "0.1.18-blitz.4",
++      "version": "0.1.18-blitz.5",
        "license": "MIT",
        "dependencies": {
 -        "@blitzdev/iphone-mcp": "^0.1.15",
@@ -105,14 +105,14 @@ index d6a1828..718ddcb 100644
          "url": "https://github.com/sponsors/colinhacks"
        }
 diff --git a/package.json b/package.json
-index 560497c..0ccc02f 100644
+index 560497c..7efa7de 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "@blitzdev/iphone-mcp",
 -  "version": "0.1.18",
-+  "version": "0.1.18-blitz.4",
++  "version": "0.1.18-blitz.5",
    "description": "MCP server for controlling iOS simulators and physical iPhones",
    "type": "module",
    "license": "MIT",
@@ -151,7 +151,7 @@ index 2d23678..5ba9d4e 100644
 +  return getIDBClient(udid === 'booted' ? await resolveBootedUdid() : udid)
  }
 diff --git a/src/idb/ax-scan-client.ts b/src/idb/ax-scan-client.ts
-index 2fc2f5c..6586272 100644
+index 2fc2f5c..7e87241 100644
 --- a/src/idb/ax-scan-client.ts
 +++ b/src/idb/ax-scan-client.ts
 @@ -1,65 +1,5 @@
@@ -222,7 +222,7 @@ index 2fc2f5c..6586272 100644
 
  export function regionToCommand(
    region: ScanRegion,
-@@ -89,185 +29,33 @@ export function regionToCommand(
+@@ -89,185 +29,29 @@ export function regionToCommand(
    }
  }
 
@@ -248,15 +248,13 @@ index 2fc2f5c..6586272 100644
 -    this.axScanAvailable = resolveAxScanPath() !== null
 -  }
 -
-+  private static instances = new Map<string, AXScanClient>()
 +  private constructor(private udid: string) {}
    static getInstance(udid: string): AXScanClient {
 -    if (!AXScanClient.instances.has(udid)) {
 -      AXScanClient.instances.set(udid, new AXScanClient(udid))
 -    }
 -    return AXScanClient.instances.get(udid)!
-+    if (!this.instances.has(udid)) this.instances.set(udid, new AXScanClient(udid))
-+    return this.instances.get(udid)!
++    return new AXScanClient(udid)
    }
 -
 -  private async ensureStarted(): Promise<void> {
@@ -428,8 +426,6 @@ index 2fc2f5c..6586272 100644
 +    })
 +    return {elements: filtered, width, height}
    }
-+  async shutdown(): Promise<void> { AXScanClient.instances.delete(this.udid) }
-+  static async shutdownAll(): Promise<void> { AXScanClient.instances.clear() }
  }
 diff --git a/src/idb/axe-screens.ts b/src/idb/axe-screens.ts
 new file mode 100644
@@ -579,11 +575,190 @@ index 0000000..54cf19e
 +    return png
 +  }
 +}
+diff --git a/src/idb/client-pool.ts b/src/idb/client-pool.ts
+new file mode 100644
+index 0000000..745f261
+--- /dev/null
++++ b/src/idb/client-pool.ts
+@@ -0,0 +1,173 @@
++import { AsyncLocalStorage } from 'node:async_hooks'
++import { execFile } from 'node:child_process'
++import { promisify } from 'node:util'
++import type { IDBClient } from './idb-client.js'
++import { simulatorEnv } from './simulator-env.js'
++
++const execute = promisify(execFile)
++const idleMs = 120_000
++const action = new AsyncLocalStorage<{session: IDBSession; clients: Set<Entry>}>()
++const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
++
++type Entry = {
++  key: string
++  client: IDBClient
++  sessions: Map<IDBSession, number>
++  active: number
++  generation: number
++  lastUse: number
++  missing?: string
++}
++
++async function inventory(): Promise<unknown> {
++  const { stdout } = await execute('xcrun', ['simctl', 'list', 'devices', '-j'],
++    { env: simulatorEnv(), timeout: 8000, maxBuffer: 8 * 1024 * 1024 })
++  return JSON.parse(stdout)
++}
++
++// A failed or partial listing is never evidence for eviction. Two consecutive,
++// coherent snapshots must agree and no request may have used the client since.
++function unavailable(report: unknown, id: string): string | undefined {
++  const groups = (report as {devices?: Record<string, unknown>})?.devices
++  if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return
++  const seen = new Set<string>()
++  let status = 'absent'
++  for (const [runtime, devices] of Object.entries(groups)) {
++    if (!runtime || !Array.isArray(devices)) return
++    for (const device of devices) {
++      if (!uuid.test(device?.udid) || typeof device.isAvailable !== 'boolean'
++          || typeof device.state !== 'string') return
++      const key = device.udid.toUpperCase()
++      if (seen.has(key)) return
++      seen.add(key)
++      if (key !== id.toUpperCase()) continue
++      if (device.isAvailable || device.state !== 'Shutdown') return
++      status = 'unavailable'
++    }
++  }
++  if (seen.size > 0) return status
++}
++
++// A lease covers the entire MCP call, including waits between gestures, screen
++// probes and queued operations. Each stdio session releases only its own leases.
++export class IDBSession {
++  private closing?: Promise<void>
++  private pending = new Set<Promise<unknown>>()
++
++  run<T>(body: () => Promise<T>): Promise<T> {
++    if (this.closing) return Promise.reject(new Error('MCP session closed'))
++    const clients = new Set<Entry>()
++    const result = action.run({ session: this, clients }, async () => {
++      try { return await body() }
++      finally {
++        for (const item of clients) {
++          item.active--
++          item.lastUse = Date.now()
++          item.sessions.set(this, item.lastUse)
++        }
++      }
++    })
++    this.pending.add(result)
++    const done = () => this.pending.delete(result)
++    result.then(done, done)
++    return result
++  }
++
++  close(): Promise<void> {
++    return this.closing ??= Promise.allSettled([...this.pending]).then(() => clientPool.release(this))
++  }
++}
++
++class ClientPool {
++  private entries = new Map<string, Entry>()
++  private timer?: NodeJS.Timeout
++  private sweeping = false
++  private closing = new Set<Promise<void>>()
++
++  get(id: string, create: () => IDBClient): IDBClient {
++    const key = id.toUpperCase()
++    let item = this.entries.get(key)
++    if (!item) {
++      item = { key, client: create(), sessions: new Map(), active: 0, generation: 0, lastUse: Date.now() }
++      this.entries.set(key, item)
++      this.timer ??= setInterval(() => { void this.sweep().catch(() => {}) }, 30_000).unref()
++    }
++    const current = action.getStore()
++    if (current && !current.clients.has(item)) {
++      item.active++
++      current.clients.add(item)
++      item.sessions.set(current.session, Date.now())
++    }
++    item.generation++
++    item.lastUse = Date.now()
++    item.missing = undefined
++    return item.client
++  }
++
++  private remove(item: Entry) {
++    this.entries.delete(item.key)
++    if (!this.entries.size) {
++      clearInterval(this.timer)
++      this.timer = undefined
++    }
++  }
++
++  private retire(item: Entry): Promise<void> {
++    if (this.entries.get(item.key) !== item) return Promise.resolve()
++    this.remove(item)
++    const closed = item.client.shutdown().finally(() => this.closing.delete(closed))
++    this.closing.add(closed)
++    return closed
++  }
++
++  forget(id: string, client: IDBClient) {
++    const item = this.entries.get(id.toUpperCase())
++    if (item?.client === client) this.remove(item)
++  }
++
++  async release(session: IDBSession): Promise<void> {
++    const retiring = [...this.closing]
++    for (const item of this.entries.values()) {
++      if (item.sessions.delete(session) && !item.sessions.size && !item.active && !item.client.busy) {
++        retiring.push(this.retire(item))
++      }
++    }
++    await Promise.all(retiring)
++  }
++
++  async sweep(read: () => Promise<unknown> = inventory, now = Date.now()): Promise<void> {
++    if (this.sweeping) return
++    this.sweeping = true
++    try {
++      const checks = []
++      const retiring = []
++      for (const item of this.entries.values()) {
++        if (item.active || item.client.busy) continue
++        for (const [session, used] of item.sessions) {
++          if (now - used >= idleMs) item.sessions.delete(session)
++        }
++        if (now - item.lastUse >= idleMs) {
++          retiring.push(this.retire(item))
++        } else if (item.client.companionDevice && item.sessions.size <= 1) {
++          checks.push({item, generation: item.generation, id: item.client.companionDevice})
++        }
++      }
++      await Promise.all(retiring)
++      if (!checks.length) return
++      let report: unknown
++      try { report = await read() } catch { report = undefined }
++      for (const {item, generation, id} of checks) {
++        if (item.active || item.client.busy || item.generation !== generation || item.client.companionDevice !== id) continue
++        const reason = unavailable(report, id)
++        if (reason && item.missing === reason) await this.retire(item)
++        else item.missing = reason
++      }
++    } finally { this.sweeping = false }
++  }
++
++  async shutdownAll(): Promise<void> {
++    await Promise.all([...this.closing, ...[...this.entries.values()].map(item => this.retire(item))])
++  }
++}
++
++export const clientPool = new ClientPool()
 diff --git a/src/idb/idb-client.ts b/src/idb/idb-client.ts
-index 631594e..ceb4f82 100644
+index 631594e..d6c0117 100644
 --- a/src/idb/idb-client.ts
 +++ b/src/idb/idb-client.ts
-@@ -1,43 +1,36 @@
+@@ -1,43 +1,37 @@
 -import { spawn, type ChildProcess, exec, execFile } from 'child_process'
 -import { promisify } from 'util'
 -import { existsSync } from 'fs'
@@ -610,6 +785,7 @@ index 631594e..ceb4f82 100644
 +import { setTimeout as delay } from 'node:timers/promises'
 +import { AXeScreens, type CapturedDisplay } from './axe-screens.js'
 +import { applicationSize, hasDuoPanels, integratedScreens, selectScreen, type DisplayChoice, type ScreenSize } from './simulator-display.js'
++import { clientPool } from './client-pool.js'
 +import { simulatorEnv } from './simulator-env.js'
 +
 +const execute = promisify(execFile)
@@ -655,7 +831,7 @@ index 631594e..ceb4f82 100644
  }
 
  function parseSimctlAppList(raw: string): { bundleId: string; name: string; type: 'System' | 'User' }[] {
-@@ -56,250 +49,287 @@ function parseSimctlAppList(raw: string): { bundleId: string; name: string; type
+@@ -56,250 +50,296 @@ function parseSimctlAppList(raw: string): { bundleId: string; name: string; type
    return apps
  }
 
@@ -676,7 +852,9 @@ index 631594e..ceb4f82 100644
 -  private isShuttingDown = false
 -  private companionKillAttempts = 0
 -  private static readonly MAX_COMPANION_KILL_ATTEMPTS = 5
-+  private static instances = new Map<string, IDBClient>()
++  private queued = 0
++  get busy() { return this.queued > 0 }
++  get companionDevice() { return this.companionUdid }
 +  private companion: ChildProcess | null = null
 +  private directory: string | null = null
 +  private companionUdid: string | null = null
@@ -700,8 +878,7 @@ index 631594e..ceb4f82 100644
 -  private constructor(udid: string) {
 -    this.udid = udid
 +  static getInstance(udid = 'booted'): IDBClient {
-+    if (!this.instances.has(udid)) this.instances.set(udid, new IDBClient(udid))
-+    return this.instances.get(udid)!
++    return clientPool.get(udid, () => new IDBClient(udid))
    }
 
 -  private resolvedUdid: string | null = null
@@ -722,10 +899,11 @@ index 631594e..ceb4f82 100644
 -    }
 -    return this.resolvedUdid
 +  private serialize<T>(operation: () => Promise<T>): Promise<T> {
++    this.queued++
 +    const result = this.queue.then(() => {
 +      if (this.closed) throw new Error('IDB client is closed')
 +      return operation()
-+    })
++    }).finally(() => { this.queued-- })
 +    this.queue = result.catch(() => {})
 +    return result
    }
@@ -739,13 +917,20 @@ index 631594e..ceb4f82 100644
 +    this.companion = null
 +    this.companionUdid = null
 +    this.directory = null
-+    if (proc && proc.exitCode === null && proc.signalCode === null) {
++    // Only the live ChildProcess spawned below owns this private socket.
++    // Never recover a PID from the filesystem or signal a process by name.
++    if (proc?.pid && proc.exitCode === null && proc.signalCode === null) {
 +      const stopped = new Promise<void>(resolve => proc.once('close', () => resolve()))
 +      proc.kill('SIGTERM')
 +      await Promise.race([stopped, delay(500)])
 +      if (proc.exitCode === null && proc.signalCode === null) {
 +        proc.kill('SIGKILL')
 +        await Promise.race([stopped, delay(500)])
++      }
++      if (proc.exitCode === null && proc.signalCode === null) {
++        this.companion = proc
++        this.directory = directory
++        throw new Error('Owned companion did not exit')
 +      }
      }
 -    return IDBClient.instances.get(udid)!
@@ -902,7 +1087,7 @@ index 631594e..ceb4f82 100644
 +    this.controller.abort()
 +    await this.queue
 +    await this.stopCompanion()
-+    if (IDBClient.instances.get(this.udid) === this) IDBClient.instances.delete(this.udid)
++    clientPool.forget(this.udid, this)
    }
 
    async tap(x: number, y: number, duration?: number): Promise<void> {
@@ -1121,7 +1306,7 @@ index 631594e..ceb4f82 100644
 -    await Promise.all(instances.map(instance => instance.shutdown()))
 -    log('IDBClient', 'log', 'All IDB client instances cleaned up')
 +  static async shutdownAll(): Promise<void> {
-+    await Promise.all([...this.instances.values()].map(client => client.shutdown()))
++    await clientPool.shutdownAll()
    }
  }
 -
@@ -1323,32 +1508,24 @@ index 0000000..08db762
 +        sys.stderr.write('Simulator text input failed\n')
 +        sys.exit(1)
 diff --git a/src/index.ts b/src/index.ts
-index a74f65f..e517c88 100644
+index a74f65f..8319f3c 100644
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -1,6 +1,7 @@
- import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
- import { createMcpServer } from './mcp-server.js'
- import { createViewerServer } from './viewer/server.js'
-+import { shutdownAllIDBClients } from './idb/idb-client.js'
- import { log } from './logger.js'
+@@ -17,8 +17,11 @@ export async function startServer(): Promise<void> {
+     log('Server', 'warn', `Viewer server failed to start (non-fatal): ${e}`)
+   }
 
- const DEFAULT_VIEWER_PORT = 5150
-@@ -20,6 +21,12 @@ export async function startServer(): Promise<void> {
-   const server = createMcpServer(viewerPort)
+-  const server = createMcpServer(viewerPort)
++  const server = createMcpServer(viewerPort, () => process.exit(0))
    const transport = new StdioServerTransport()
-   await server.connect(transport)
++  // Install the EOF handler before connecting, so an already closed pipe
++  // cannot leave the optional viewer and this session's helper alive.
 +  process.stdin.once('end', () => { void server.close() })
-+  server.server.onclose = () => {
-+    // EOF must release this server's simulator helpers, even if its optional
-+    // viewer HTTP server would otherwise keep Node alive.
-+    void shutdownAllIDBClients().finally(() => process.exit(0))
-+  }
+   await server.connect(transport)
 
    log('Server', 'log', `MCP server running (stdio).${viewerPort ? ` Viewer at http://localhost:${viewerPort}` : ''}`)
- }
 diff --git a/src/mcp-server.ts b/src/mcp-server.ts
-index bbad780..c2259f2 100644
+index bbad780..c5593e0 100644
 --- a/src/mcp-server.ts
 +++ b/src/mcp-server.ts
 @@ -3,6 +3,7 @@ import { z } from 'zod'
@@ -1359,17 +1536,18 @@ index bbad780..c2259f2 100644
  import { execFile } from 'node:child_process'
  import { resolveBootedUdid } from './idb/idb-client.js'
  import { AXScanClient } from './idb/ax-scan-client.js'
-@@ -14,7 +15,8 @@ import { listPhysicalDevices } from './wda/device-discovery.js'
+@@ -14,7 +15,9 @@ import { listPhysicalDevices } from './wda/device-discovery.js'
  import { applyScanUiFilters, applyDescribeScreenFilters } from './ui-filters.js'
  import { detectExecutionContext } from './execution-context.js'
  import { wdaManager } from './wda/wda-manager.js'
 -import { childEnv } from './child-env.js'
 +import { simulatorEnv } from './idb/simulator-env.js'
++import { IDBSession } from './idb/client-pool.js'
 +import { getIDBClient } from './idb/idb-client.js'
  import { log } from './logger.js'
  import { emitTapGestureVisualization, emitSwipeGestureVisualization } from './gesture-visualization.js'
 
-@@ -62,45 +64,16 @@ const singleActionSchema = z.object({
+@@ -62,45 +65,16 @@ const singleActionSchema = z.object({
    params: z.record(z.string(), z.unknown()).describe('Action-specific parameters'),
  })
 
@@ -1421,16 +1599,38 @@ index bbad780..c2259f2 100644
  }
 
  async function emitVisualizationForAction(params: {
-@@ -150,7 +123,7 @@ async function emitVisualizationForAction(params: {
- export function createMcpServer(viewerPort: number) {
+@@ -147,12 +121,20 @@ async function emitVisualizationForAction(params: {
+   }
+ }
+
+-export function createMcpServer(viewerPort: number) {
++export function createMcpServer(viewerPort: number, onSessionClosed?: () => void) {
++  const session = new IDBSession()
    const server = new McpServer({
      name: '@blitzdev/iphone-mcp',
 -    version: '0.1.0',
-+    version: '0.1.18-blitz.4',
++    version: '0.1.18-blitz.5',
    })
 
++  server.server.onclose = () => {
++    void session.close().then(onSessionClosed, () => {
++      log('MCP', 'warn', 'Could not release the session helpers')
++      onSessionClosed?.()
++    })
++  }
++
    server.registerTool(
-@@ -175,19 +148,9 @@ For finding tappable elements specifically, prefer scan_ui instead.`,
+     'describe_screen',
+     {
+@@ -168,26 +150,16 @@ For finding tappable elements specifically, prefer scan_ui instead.`,
+         nested: z.boolean().optional().describe('Include nested element hierarchy'),
+       },
+     },
+-    async ({ udid = 'booted', nested = false }) => {
++    async ({ udid = 'booted', nested = false }) => session.run(async () => {
+       log('MCP', 'log', `describe_screen udid=${udid} nested=${nested}`)
+       try {
+         const resolvedUdid = udid === 'booted' ? await resolveBootedUdid() : udid
          const client = await getDeviceClient(resolvedUdid)
          const raw = await client.describeAll(nested)
 
@@ -1453,7 +1653,16 @@ index bbad780..c2259f2 100644
 
          const rawArray = Array.isArray(raw) ? raw : [raw]
          const filtered = applyDescribeScreenFilters(rawArray as UIElement[], screenWidth, screenHeight)
-@@ -213,11 +176,11 @@ Actions available:
+@@ -201,7 +173,7 @@ For finding tappable elements specifically, prefer scan_ui instead.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -213,11 +185,11 @@ Actions available:
  - tap: Tap at coordinates { x, y, duration? }
  - swipe: Swipe gesture { fromX, fromY, toX, toY, duration?, delta? }
  - button: Press button { button: 'HOME'|'LOCK'|'SIDE_BUTTON'|'APPLE_PAY'|'SIRI', duration? }
@@ -1467,7 +1676,41 @@ index bbad780..c2259f2 100644
        inputSchema: {
          action: z.enum(['tap', 'swipe', 'button', 'input-text', 'key', 'key-sequence']).describe('Type of action'),
          params: z.record(z.string(), z.unknown()).describe('Action parameters (depends on action type)'),
-@@ -416,46 +379,50 @@ Use describe_after to see the screen state after all actions complete.`,
+@@ -225,7 +197,7 @@ Use describe_after to see the screen state after the action.`,
+         describe_after: describeAfterSchema.describe('Optional: describe screen after action'),
+       },
+     },
+-    async ({ action, params, udid = 'booted', describe_after }) => {
++    async ({ action, params, udid = 'booted', describe_after }) => session.run(async () => {
+       log('MCP', 'log', `device_action action=${action} udid=${udid}`)
+       try {
+         const resolvedUdid = await resolveActionUdid(udid)
+@@ -307,7 +279,7 @@ Use describe_after to see the screen state after the action.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -326,7 +298,7 @@ Use describe_after to see the screen state after all actions complete.`,
+         describe_after: describeAfterSchema.describe('Optional: describe screen after all actions'),
+       },
+     },
+-    async ({ actions, udid = 'booted', describe_after }) => {
++    async ({ actions, udid = 'booted', describe_after }) => session.run(async () => {
+       log('MCP', 'log', `device_actions count=${actions.length} udid=${udid}`)
+       try {
+         const resolvedUdid = await resolveActionUdid(udid)
+@@ -410,52 +382,56 @@ Use describe_after to see the screen state after all actions complete.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
    server.registerTool(
      'get_screenshot',
      {
@@ -1479,7 +1722,7 @@ index bbad780..c2259f2 100644
        },
      },
 -    async ({ udid = 'booted' }) => {
-+    async ({ udid = 'booted', display = 'automatic' }) => {
++    async ({ udid = 'booted', display = 'automatic' }) => session.run(async () => {
        log('MCP', 'log', `get_screenshot udid=${udid}`)
        try {
 -        const timestamp = Date.now()
@@ -1537,7 +1780,7 @@ index bbad780..c2259f2 100644
              (error) => {
                if (error) reject(error)
                else resolve()
-@@ -464,6 +431,7 @@ Use describe_after to see the screen state after all actions complete.`,
+@@ -464,6 +440,7 @@ Use describe_after to see the screen state after all actions complete.`,
          })
 
          return {
@@ -1545,7 +1788,16 @@ index bbad780..c2259f2 100644
            content: [
              { type: 'text' as const, text: rawFile },
              { type: 'image' as const, data: (await fs.readFile(resizedFile)).toString('base64'), mimeType: 'image/png' },
-@@ -490,10 +458,8 @@ Use the "query" parameter to search for a specific element by label (e.g. "Add t
+@@ -475,7 +452,7 @@ Use describe_after to see the screen state after all actions complete.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -490,10 +467,8 @@ Use the "query" parameter to search for a specific element by label (e.g. "Add t
 
  Without a query, returns all visible interactive elements on screen.
 
@@ -1558,7 +1810,16 @@ index bbad780..c2259f2 100644
 
  For the complete element tree (all types), use describe_screen instead.`,
        inputSchema: {
-@@ -521,12 +487,10 @@ For the complete element tree (all types), use describe_screen instead.`,
+@@ -503,7 +478,7 @@ For the complete element tree (all types), use describe_screen instead.`,
+         udid: z.string().optional().describe('Device identifier (default: "booted")'),
+       },
+     },
+-    async ({ region, query, udid = 'booted' }) => {
++    async ({ region, query, udid = 'booted' }) => session.run(async () => {
+       log('MCP', 'log', `scan_ui region=${region} query=${query ?? '(none)'} udid=${udid}`)
+       try {
+         const resolvedUdid = udid === 'booted' ? await resolveBootedUdid() : udid
+@@ -521,12 +496,10 @@ For the complete element tree (all types), use describe_screen instead.`,
            } catch { /* use defaults */ }
          } else {
            const client = AXScanClient.getInstance(resolvedUdid)
@@ -1575,7 +1836,23 @@ index bbad780..c2259f2 100644
          }
 
          const { elements, warning } = applyScanUiFilters(rawElements as UIElement[], screenWidth, screenHeight, query)
-@@ -557,7 +521,7 @@ For the complete element tree (all types), use describe_screen instead.`,
+@@ -542,7 +515,7 @@ For the complete element tree (all types), use describe_screen instead.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -551,13 +524,13 @@ For the complete element tree (all types), use describe_screen instead.`,
+       description: 'List all available iPhones and simulators.',
+       inputSchema: {},
+     },
+-    async () => {
++    async () => session.run(async () => {
+       log('MCP', 'log', 'list_devices')
+       try {
          let simulators: { udid: string; name: string; state: string }[] = []
          try {
            const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => {
@@ -1584,7 +1861,50 @@ index bbad780..c2259f2 100644
                if (error) reject(error)
                else resolve({ stdout })
              })
-@@ -764,26 +728,31 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+@@ -585,7 +558,7 @@ For the complete element tree (all types), use describe_screen instead.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -602,7 +575,7 @@ Call this first to discover available devices. Returns:
+ Pass the returned udid to all subsequent tool calls.`,
+       inputSchema: {},
+     },
+-    async () => {
++    async () => session.run(async () => {
+       log('MCP', 'log', 'get_execution_context')
+       try {
+         const ctx = await detectExecutionContext(viewerPort)
+@@ -676,7 +649,7 @@ Pass the returned udid to all subsequent tool calls.`,
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -696,7 +669,7 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+         udid: z.string().describe('Physical device UDID from list_devices or get_execution_context'),
+       },
+     },
+-    async ({ udid }) => {
++    async ({ udid }) => session.run(async () => {
+       log('MCP', 'log', `setup_device udid=${udid}`)
+
+       // Fast path: WDA already running, just connect
+@@ -758,32 +731,37 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
    server.registerTool(
      'launch_app',
      {
@@ -1599,7 +1919,7 @@ index bbad780..c2259f2 100644
        },
      },
 -    async ({ bundleId, udid = 'booted' }) => {
-+    async ({ bundleId, udid = 'booted', launchArguments }) => {
++    async ({ bundleId, udid = 'booted', launchArguments }) => session.run(async () => {
        log('MCP', 'log', `launch_app bundleId=${bundleId} udid=${udid}`)
        try {
 +        if (launchArguments !== undefined && (udid === 'booted' || isPhysicalDeviceUdid(udid))) {
@@ -1623,6 +1943,33 @@ index bbad780..c2259f2 100644
          }
        } catch (error) {
          return {
+@@ -791,7 +769,7 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   server.registerTool(
+@@ -802,7 +780,7 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+         udid: z.string().optional().describe('Device identifier (default: "booted")'),
+       },
+     },
+-    async ({ udid = 'booted' }) => {
++    async ({ udid = 'booted' }) => session.run(async () => {
+       log('MCP', 'log', `list_apps udid=${udid}`)
+       try {
+         if (isPhysicalDeviceUdid(udid)) {
+@@ -836,7 +814,7 @@ After setup completes, use the returned udid for all subsequent tool calls. Also
+           isError: true,
+         }
+       }
+-    }
++    })
+   )
+
+   return server
 diff --git a/src/wda/device-discovery.ts b/src/wda/device-discovery.ts
 index 5a09743..fb104ea 100644
 --- a/src/wda/device-discovery.ts
@@ -1668,18 +2015,19 @@ index 5a09743..fb104ea 100644
 
 diff --git a/tests/idb-client.test.mjs b/tests/idb-client.test.mjs
 new file mode 100644
-index 0000000..e5f2b6b
+index 0000000..5a3174a
 --- /dev/null
 +++ b/tests/idb-client.test.mjs
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,328 @@
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
-+import {mkdtemp, writeFile, readFile, rm, stat} from 'node:fs/promises';
++import {mkdir, mkdtemp, symlink, writeFile, readFile, rm, stat} from 'node:fs/promises';
 +import {existsSync} from 'node:fs';
 +import {join} from 'node:path';
 +import {tmpdir} from 'node:os';
 +import {spawn} from 'node:child_process';
 +import {setTimeout as delay} from 'node:timers/promises';
++import {clientPool, IDBSession} from '../dist/idb/client-pool.js';
 +import {IDBClient, selectBootedSimulator} from '../dist/idb/idb-client.js';
 +import {simulatorEnv} from '../dist/idb/simulator-env.js';
 +import {isPhysicalIOSDevice} from '../dist/wda/device-discovery.js';
@@ -1848,7 +2196,7 @@ index 0000000..e5f2b6b
 +      try {
 +        const message=JSON.parse(buffer.split('\n')[0]);
 +        assert.equal(message.id,1);
-+        assert.equal(message.result.serverInfo.version,'0.1.18-blitz.4');
++        assert.equal(message.result.serverInfo.version,'0.1.18-blitz.5');
 +        cleanup();resolve();
 +      } catch(error){fail(error)}
 +    };
@@ -1880,6 +2228,124 @@ index 0000000..e5f2b6b
 +  child.stdin.end();
 +  const result=await Promise.race([exited,delay(2000).then(()=>{throw new Error('EOF cleanup timed out')})]);
 +  assert.equal(result.code,0);
++});
++
++function borrow(client) {
++  return clientPool.get(UDID, () => client);
++}
++
++test('two sessions share a companion, close waits for the entire action, idle skips active users',async t=>{
++  const {client, events}=await fixture(t);
++  const a=new IDBSession(), b=new IDBSession();
++  await a.run(async()=>borrow(client).tap(1,2));
++  const socket=(await events()).find(x=>x.kind==='companion').args.at(-1);
++  let ready, resume;
++  const started=new Promise(resolve=>{ready=resolve});
++  const pause=new Promise(resolve=>{resume=resolve});
++  const action=b.run(async()=>{
++    assert.equal(IDBClient.getInstance(UDID.toLowerCase()),client);
++    ready();
++    await pause;
++    await client.tap(3,4);
++  });
++  await started;
++  await a.close();
++  const closing=b.close();
++  await clientPool.sweep(async()=>{assert.fail('active device inventory')}, Date.now()+300000);
++  assert.ok(existsSync(socket));
++  resume();
++  await action;
++  await closing;
++  assert.equal((await events()).filter(x=>x.kind==='companion').length,1);
++  assert.equal((await events()).filter(x=>x.kind==='end').length,2);
++  assert.equal(existsSync(socket),false);
++  await assert.rejects(b.run(async()=>borrow(client)), /closed/);
++});
++
++test('confirmed unavailable or missing device releases only our helper, never an unrelated open file',async t=>{
++  const {client,events,root}=await fixture(t);
++  const other=join(root,'unrelated-device-file');
++  await writeFile(other,'unrelated');
++  const foreign=spawn(process.execPath,['-e',
++    "require('fs').openSync(process.argv[1],'r');process.send('open');setInterval(()=>{},1000)",other],
++    {stdio:['ignore','ignore','ignore','ipc']});
++  t.after(()=>{if(foreign.exitCode===null && foreign.signalCode===null)foreign.kill()});
++  await new Promise((resolve,reject)=>{foreign.once('message',resolve);foreign.once('error',reject)});
++  const session=new IDBSession();
++  await session.run(async()=>borrow(client).tap(1,2));
++  const socket=(await events()).find(x=>x.kind==='companion').args.at(-1);
++  const stale=async()=>({devices:{old:[{udid:UDID,isAvailable:false,state:'Shutdown'}]}});
++  await clientPool.sweep(stale);
++  await clientPool.sweep(async()=>{throw new Error('offline')});
++  await clientPool.sweep(stale);
++  await clientPool.sweep(async()=>({devices:{ios:[]}}));
++  await clientPool.sweep(async()=>({devices:{ios:[{}]}}));
++  await clientPool.sweep(stale);
++  assert.ok(existsSync(socket));
++  await clientPool.sweep(stale);
++  assert.equal(existsSync(socket),false);
++  assert.equal(foreign.exitCode,null);
++  assert.equal(foreign.signalCode,null);
++  assert.equal(await readFile(other,'utf8'),'unrelated');
++  await session.close();
++});
++
++test('two missing snapshots must be fresh, a new use during the probe wins',async t=>{
++  const {client,events}=await fixture(t);
++  const session=new IDBSession();
++  await session.run(async()=>borrow(client).tap(1,2));
++  const socket=(await events()).find(x=>x.kind==='companion').args.at(-1);
++  const missing=async()=>({devices:{ios:[{udid:UDID.slice(0,-1)+'2',isAvailable:true,state:'Booted'}]}});
++  await clientPool.sweep(missing);
++  await clientPool.sweep(async()=>{
++    await session.run(async()=>borrow(client).tap(3,4));
++    return missing();
++  });
++  await clientPool.sweep(missing);
++  assert.ok(existsSync(socket));
++  await clientPool.sweep(missing);
++  assert.equal(existsSync(socket),false);
++  await session.close();
++});
++
++test('idle evicts a client even when Codex keeps the MCP connection open',async t=>{
++  const {client,events}=await fixture(t);
++  const session=new IDBSession();
++  await session.run(async()=>borrow(client).tap(1,2));
++  const socket=(await events()).find(x=>x.kind==='companion').args.at(-1);
++  await clientPool.sweep(async()=>{throw new Error('offline')},Date.now()+300000);
++  assert.equal(existsSync(socket),false);
++  const second=await fixture(t);
++  await session.run(async()=>borrow(second.client).tap(3,4));
++  await session.close();
++  assert.equal((await second.events()).filter(x=>x.kind==='end').length,1);
++});
++
++test('real stdio EOF drains an in-flight tool and releases its private helper', {timeout:10000}, async t=>{
++  const {root, fake, events}=await fixture(t);
++  for(const [dir,exe] of [['idb-companion/bin','idb_companion'],['python/bin','idb']]){
++    const target=join(root,'.blitz',dir);
++    await mkdir(target,{recursive:true});
++    await symlink(fake,join(target,exe));
++  }
++  const child=spawn(process.execPath,['dist/cli.js'],{stdio:['pipe','pipe','pipe'],
++    env:{HOME:root,PATH:root+':/usr/bin:/bin'}});
++  t.after(()=>{if(child.exitCode===null && child.signalCode===null)child.kill()});
++  const exited=new Promise(resolve=>child.once('exit',resolve));
++  const send=message=>child.stdin.write(JSON.stringify({jsonrpc:'2.0',...message})+'\n');
++  const initialized=waitForInitialize(child);
++  send({id:1,method:'initialize',params:{protocolVersion:'2024-11-05',capabilities:{},clientInfo:{name:'fixture',version:'1'}}});
++  await initialized;
++  send({method:'notifications/initialized'});
++  send({id:2,method:'tools/call',params:{name:'device_action',arguments:{udid:UDID,action:'key',params:{key:999}}}});
++  for(let i=0;i<150 && !(await events()).some(x=>x.kind==='start');i++) await delay(20);
++  const started=await events();
++  assert.ok(started.some(x=>x.kind==='start'));
++  const socket=started.find(x=>x.kind==='companion').args.at(-1);
++  child.stdin.end();
++  assert.equal(await exited,0);
++  assert.ok((await events()).some(x=>x.kind==='end'));
++  assert.equal(existsSync(socket),false);
 +});
 diff --git a/tests/simulator-display.test.mjs b/tests/simulator-display.test.mjs
 new file mode 100644

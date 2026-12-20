@@ -123,35 +123,19 @@ extension MCPExecutor {
 
     // MARK: - Simulator Tools
 
-    func executeSimulatorListDevices() async -> [String: Any] {
-        await appState.simulatorManager.loadSimulators()
-        let devices = await MainActor.run {
-            appState.simulatorManager.simulators.map { sim -> [String: Any] in
-                [
-                    "udid": sim.udid,
-                    "name": sim.name,
-                    "state": sim.state,
-                    "isBooted": sim.isBooted,
-                    "supportsDevicePose": sim.deviceTypeIdentifier == SimulatorPose.deviceType,
-                    "isSelectedForProject": appState.simulatorManager.projectID == appState.activeProjectId
-                        && appState.activeProjectId != nil && appState.simulatorManager.selectedDeviceID == sim.udid
-                ]
-            }
+    @MainActor
+    func executeProjectSimulator(_ name: String, _ arguments: [String: Any]) async throws -> [String: Any] {
+        let manager = appState.simulatorManager
+        let previous = manager.selectedDeviceID
+        let visibleIOS = appState.activeProject?.platform == .iOS ? appState.activeProjectId : nil
+        let result = try await manager.simulatorTool(name, arguments, activeProjectID: visibleIOS)
+        if name != "simulator_list_devices", name != "simulator_project_status",
+           let id = result["projectId"] as? String, id == appState.activeProjectId,
+           result["profileId"] as? String == ProjectSimulatorProfile.primary,
+           let previous, previous != manager.selectedDeviceID, appState.simulatorStream.isPreviewing(previous) {
+            await appState.simulatorStream.stopStreaming()
         }
-        return mcpJSON(["devices": devices])
-    }
-
-    func executeSimulatorSelectDevice(_ args: [String: Any]) async throws -> [String: Any] {
-        guard let udid = args["udid"] as? String else {
-            throw MCPServerService.MCPError.invalidToolArgs
-        }
-
-        let started = await appState.startProjectSimulator(selecting: udid)
-        guard started else {
-            let message = await appState.simulatorManager.errorMessage ?? "Could not select the simulator. Try again."
-            throw NSError(domain: "BlitzSimulator", code: 2, userInfo: [NSLocalizedDescriptionKey: message])
-        }
-        return mcpText("Selected project simulator: \(udid)")
+        return await mcpJSON(result)
     }
 
     // MARK: - Settings Tools
@@ -178,5 +162,56 @@ extension MCPExecutor {
     func executeSettingsSave() async -> [String: Any] {
         await MainActor.run { appState.settingsStore.save() }
         return mcpText("Settings saved to disk")
+    }
+}
+
+extension SimulatorManager {
+    func simulatorTool(_ name: String, _ args: [String: Any], activeProjectID: String?) async throws -> [String: Any] {
+        let listing = name == "simulator_list_devices"
+        let selecting = name == "simulator_select_device"
+        let keys = ["projectId", "profileId"] + (selecting ? ["udid", "purpose", "pinnedRuntime"] : [])
+        guard args.allSatisfy({ keys.contains($0.key) && $0.value is String }) else {
+            throw MCPServerService.MCPError.invalidToolArgs
+        }
+        let profileID = args["profileId"] as? String ?? ProjectSimulatorProfile.primary
+        guard let id = args["projectId"] as? String ?? (listing ? activeProjectID : nil) else {
+            guard listing, args.isEmpty else { throw MCPServerService.MCPError.invalidToolArgs }
+            let choices = try await coordinator.service.inventory().choices(minimum: nil)
+            return ["devices": choices.map { $0.simulatorPayload.merging(["isSelectedForProject": false]) { _, v in v } }]
+        }
+        let operation: SimulatorOperation
+        switch name {
+        case "simulator_project_status", "simulator_list_devices": operation = .status
+        case "simulator_start": operation = .start
+        case "simulator_repair": operation = .repair
+        case "simulator_select_device":
+            let purpose = (args["purpose"] as? String).flatMap(ProjectSimulatorProfile.Purpose.init(rawValue:))
+            guard let udid = args["udid"] as? String, args["purpose"] == nil || purpose != nil else {
+                throw MCPServerService.MCPError.invalidToolArgs
+            }
+            operation = .select(udid: udid, purpose: purpose, pinnedRuntime: args["pinnedRuntime"] as? String)
+        default: throw MCPServerService.MCPError.invalidToolArgs
+        }
+        do {
+            let project = try coordinator.store.registered(id)
+            let result = try await perform(operation, project: project, profileID: profileID)
+            var response = result.payload
+            if listing {
+                response["choices"] = nil
+                response["devices"] = result.choices.map { device in
+                    var item = device.simulatorPayload
+                    item["isSelectedForProject"] = result.action == .none && result.device?.udid == device.udid
+                    return item
+                }
+            }
+            return response
+        } catch {
+            let reason = SimulatorProblem.classify(error)
+            guard operation == .status, reason == .permission || reason == .changed || reason == .transition else {
+                throw reason
+            }
+            return ["projectId": id, "profileId": profileID, "diagnosis": reason.rawValue,
+                    "message": reason.message, "proposedAction": "retry", "devices": [], "choices": []]
+        }
     }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.98 (build 120)
+
+- Recover project simulators after an Xcode or runtime change. Blitz keeps compatible devices and can reconnect an exact match or create an empty replacement on request. Opening the simulator tab or listing devices never starts or creates one.
+- Check, repair or start a simulator from MCP by project and profile. Primary, Duo and screenshot devices can be managed separately. Selecting a device now requires a project ID and saves the choice without starting it.
+- The bundled simulator skill follows the verified selection. The optional iPhone MCP 0.1.18-blitz.5 releases its own idle and unavailable helpers while protecting active and shared sessions.
+
 ## 1.0.97 (build 119)
 
 - Inspect, pause and restore one In-App Purchase in Monetization, through the new Blitz Neo iap commands or through MCP. The previous territories and future-country setting are saved on this Mac. Blitz checks the product and reads back the result.

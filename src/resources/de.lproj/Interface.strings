@@ -207,3 +207,33 @@
 "{0} · iPhone & Simulator" = "{0} · iPhone & Simulator";
 "{0} öffnen" = "{0} öffnen";
 "Übersicht" = "Übersicht";
+
+/* Project simulator recovery */
+"Dieser Projektsimulator ist verfügbar." = "Dieser Projektsimulator ist verfügbar.";
+"Wähle einen Simulator für dieses Projekt." = "Wähle einen Simulator für dieses Projekt.";
+"Die gespeicherte ID ist nicht verfügbar. Name oder Gerätetyp fehlen. Wähle das Projektgerät aus der Liste." = "Die gespeicherte ID ist nicht verfügbar. Name oder Gerätetyp fehlen. Wähle das Projektgerät aus der Liste.";
+"Das gespeicherte Gerät fehlt." = "Das gespeicherte Gerät fehlt.";
+"Die bisherige Laufzeit ist nicht mehr verfügbar." = "Die bisherige Laufzeit ist nicht mehr verfügbar.";
+"Keine stabile iOS-Laufzeit unterstützt Gerätetyp und Mindestversion. Prüfe die installierten Laufzeiten in Xcode." = "Keine stabile iOS-Laufzeit unterstützt Gerätetyp und Mindestversion. Prüfe die installierten Laufzeiten in Xcode.";
+"Die festgelegte Laufzeit ist nicht kompatibel oder fehlt. Installiere sie oder ändere die Bindung." = "Die festgelegte Laufzeit ist nicht kompatibel oder fehlt. Installiere sie oder ändere die Bindung.";
+"Mehrere passende Geräte oder Laufzeiten gefunden. Wähle das Gerät anhand der Laufzeit und ID." = "Mehrere passende Geräte oder Laufzeiten gefunden. Wähle das Gerät anhand der Laufzeit und ID.";
+"Dieses Gerät ist einem anderen Projekt oder Profil zugeordnet. Wähle ein eigenes Gerät." = "Dieses Gerät ist einem anderen Projekt oder Profil zugeordnet. Wähle ein eigenes Gerät.";
+"Für ein Standardgerät ist keine automatische Zuordnung möglich. Wähle einen eindeutig benannten Projektsimulator." = "Für ein Standardgerät ist keine automatische Zuordnung möglich. Wähle einen eindeutig benannten Projektsimulator.";
+"Der Gerätewechsel läuft noch. Aktualisiere die Liste nach Abschluss." = "Der Gerätewechsel läuft noch. Aktualisiere die Liste nach Abschluss.";
+"Der Zugriff auf die Projektdatei oder CoreSimulator wurde verweigert. Prüfe die Zugriffsrechte." = "Der Zugriff auf die Projektdatei oder CoreSimulator wurde verweigert. Prüfe die Zugriffsrechte.";
+"Das Simulatorinventar ist momentan nicht erreichbar. Versuche es erneut." = "Das Simulatorinventar ist momentan nicht erreichbar. Versuche es erneut.";
+"Das Simulatorinventar ist unvollständig. Aktualisiere die Geräteliste." = "Das Simulatorinventar ist unvollständig. Aktualisiere die Geräteliste.";
+"Die Mindestversion des iOS-Ziels ist unklar. Prüfe das Build-Ziel und die Konfiguration." = "Die Mindestversion des iOS-Ziels ist unklar. Prüfe das Build-Ziel und die Konfiguration.";
+"Projekt oder Geräteauswahl hat sich geändert. Prüfe den aktuellen Stand." = "Projekt oder Geräteauswahl hat sich geändert. Prüfe den aktuellen Stand.";
+"Das neue Gerät konnte nicht bestätigt werden. Prüfe die Geräteliste vor einem weiteren Versuch." = "Das neue Gerät konnte nicht bestätigt werden. Prüfe die Geräteliste vor einem weiteren Versuch.";
+"Das Projekt oder Simulatorprofil ist nicht eindeutig registriert." = "Das Projekt oder Simulatorprofil ist nicht eindeutig registriert.";
+"Die Simulatorauswahl konnte nicht gespeichert werden." = "Die Simulatorauswahl konnte nicht gespeichert werden.";
+"Bei der Reparatur wird ein neues Gerät ohne bisherige Testdaten angelegt." = "Bei der Reparatur wird ein neues Gerät ohne bisherige Testdaten angelegt.";
+"Das neue Projektgerät hat keine bisherigen Testdaten." = "Das neue Projektgerät hat keine bisherigen Testdaten.";
+"Die Reparatur ordnet das passende Projektgerät wieder zu." = "Die Reparatur ordnet das passende Projektgerät wieder zu.";
+"Wähle ein verfügbares Gerät im Gerätemenü." = "Wähle ein verfügbares Gerät im Gerätemenü.";
+"Festgelegte Laufzeit ändern?" = "Festgelegte Laufzeit ändern?";
+"Bindung lösen und auswählen" = "Bindung lösen und auswählen";
+"Für „{0}“ mit iOS {1} muss die bisherige Versionsbindung aufgehoben werden." = "Für „{0}“ mit iOS {1} muss die bisherige Versionsbindung aufgehoben werden.";
+"Ohne Start reparieren" = "Ohne Start reparieren";
+"Reparieren und starten" = "Reparieren und starten";

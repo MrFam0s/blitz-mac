@@ -17,6 +17,8 @@ struct SimctlClient: Sendable {
         let isAvailable: Bool
         let deviceTypeIdentifier: String?
         let lastBootedAt: String?
+        var availabilityError: String?
+        var runtimeIdentifier: String?
 
         var id: String { udid }
         var isBooted: Bool { state == "Booted" }
@@ -25,10 +27,23 @@ struct SimctlClient: Sendable {
     /// Parse the JSON output of `xcrun simctl list devices -j`
     func parseDeviceList(json: Data) throws -> [SimctlDevice] {
         let decoded = try JSONDecoder().decode(DeviceList.self, from: json)
-        return decoded.devices.values
-            .flatMap { $0 }
+        return SimulatorInventory.devices(in: decoded.devices)
             .filter { $0.isAvailable }
             .sorted { ($0.name) < ($1.name) }
+    }
+
+    /// One coherent snapshot from the active developer directory, including old runtimes.
+    func inventory() async throws -> SimulatorInventory {
+        let json = try await ProcessRunner.run("xcrun", arguments: ["simctl", "list", "-j"])
+        return try SimulatorInventory(json: Data(json.utf8))
+    }
+
+    func create(_ plan: SimulatorCreation) async throws -> String {
+        let id = try await ProcessRunner.run("xcrun", arguments: [
+            "simctl", "create", plan.name, plan.type, plan.runtime
+        ]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard UUID(uuidString: id) != nil else { throw SimulatorProblem.unconfirmed }
+        return id
     }
 
     /// List all available simulators

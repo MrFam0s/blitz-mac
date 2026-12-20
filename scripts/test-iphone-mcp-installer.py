@@ -64,7 +64,7 @@ class MCPInstallerTests(unittest.TestCase):
                                          'dependencyLockSHA256': hashlib.sha256(lock_data).hexdigest()}}
         files = {'package.json': json.dumps(manifest).encode(), 'dist/index.js': b'// fixture',
                  'dist/cli.js': cli.encode(), 'LICENSE': b'MIT', 'dist/idb/idb-client.js': b'// fixture',
-                 'dist/idb/axe-screens.js': b'// fixture',
+                 'dist/idb/axe-screens.js': b'// fixture', 'dist/idb/client-pool.js': b'// fixture',
                  'dist/idb/simulator-env.js': b'// fixture', 'dist/idb/type-text.py': b'# fixture'}
         if lock:
             files['package-lock.json'] = lock_data

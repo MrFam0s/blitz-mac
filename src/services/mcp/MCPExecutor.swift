@@ -459,10 +459,8 @@ actor MCPExecutor {
         case "project_close":
             return await executeProjectClose()
 
-        case "simulator_list_devices":
-            return await executeSimulatorListDevices()
-        case "simulator_select_device":
-            return try await executeSimulatorSelectDevice(arguments)
+        case "simulator_list_devices", "simulator_project_status", "simulator_repair", "simulator_start", "simulator_select_device":
+            return try await executeProjectSimulator(name, arguments)
         case "simulator_set_pose":
             guard let projectId = arguments["projectId"] as? String, let udid = arguments["udid"] as? String,
                   let raw = arguments["pose"] as? String, let pose = SimulatorPose(rawValue: raw) else {

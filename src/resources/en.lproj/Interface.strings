@@ -207,3 +207,33 @@
 "{0} · iPhone & Simulator" = "{0} · iPhone & Simulator";
 "{0} öffnen" = "Open {0}";
 "Übersicht" = "Overview";
+
+/* Project simulator recovery */
+"Dieser Projektsimulator ist verfügbar." = "This project simulator is available.";
+"Wähle einen Simulator für dieses Projekt." = "Select a simulator for this project.";
+"Die gespeicherte ID ist nicht verfügbar. Name oder Gerätetyp fehlen. Wähle das Projektgerät aus der Liste." = "The saved ID is unavailable. The name or device type is missing. Choose the project device from the list.";
+"Das gespeicherte Gerät fehlt." = "The saved device is missing.";
+"Die bisherige Laufzeit ist nicht mehr verfügbar." = "The previous runtime is no longer available.";
+"Keine stabile iOS-Laufzeit unterstützt Gerätetyp und Mindestversion. Prüfe die installierten Laufzeiten in Xcode." = "No stable iOS runtime supports this device type and deployment target. Check the installed runtimes in Xcode.";
+"Die festgelegte Laufzeit ist nicht kompatibel oder fehlt. Installiere sie oder ändere die Bindung." = "The pinned runtime is incompatible or missing. Install it or change the pin.";
+"Mehrere passende Geräte oder Laufzeiten gefunden. Wähle das Gerät anhand der Laufzeit und ID." = "Several devices or runtimes match. Choose the device by runtime and ID.";
+"Dieses Gerät ist einem anderen Projekt oder Profil zugeordnet. Wähle ein eigenes Gerät." = "This device belongs to another project or profile. Choose a dedicated device.";
+"Für ein Standardgerät ist keine automatische Zuordnung möglich. Wähle einen eindeutig benannten Projektsimulator." = "A generic device cannot be matched automatically. Select a uniquely named project simulator.";
+"Der Gerätewechsel läuft noch. Aktualisiere die Liste nach Abschluss." = "A device transition is still in progress. Refresh the list once it finishes.";
+"Der Zugriff auf die Projektdatei oder CoreSimulator wurde verweigert. Prüfe die Zugriffsrechte." = "Access to project metadata or CoreSimulator was denied. Check permissions.";
+"Das Simulatorinventar ist momentan nicht erreichbar. Versuche es erneut." = "The simulator inventory is temporarily unavailable. Try again.";
+"Das Simulatorinventar ist unvollständig. Aktualisiere die Geräteliste." = "The simulator inventory is incomplete. Refresh the device list.";
+"Die Mindestversion des iOS-Ziels ist unklar. Prüfe das Build-Ziel und die Konfiguration." = "The iOS deployment target is unclear. Check the build target and configuration.";
+"Projekt oder Geräteauswahl hat sich geändert. Prüfe den aktuellen Stand." = "The project or device selection changed. Check the current selection.";
+"Das neue Gerät konnte nicht bestätigt werden. Prüfe die Geräteliste vor einem weiteren Versuch." = "The new device could not be verified. Check the device list before trying again.";
+"Das Projekt oder Simulatorprofil ist nicht eindeutig registriert." = "The project or simulator profile is not uniquely registered.";
+"Die Simulatorauswahl konnte nicht gespeichert werden." = "The simulator selection could not be saved.";
+"Bei der Reparatur wird ein neues Gerät ohne bisherige Testdaten angelegt." = "Repair creates a new device without previous test data.";
+"Das neue Projektgerät hat keine bisherigen Testdaten." = "The new project device has no previous test data.";
+"Die Reparatur ordnet das passende Projektgerät wieder zu." = "Repair reconnects the matching project device.";
+"Wähle ein verfügbares Gerät im Gerätemenü." = "Choose an available device in the device menu.";
+"Festgelegte Laufzeit ändern?" = "Change the pinned runtime?";
+"Bindung lösen und auswählen" = "Unpin and select";
+"Für „{0}“ mit iOS {1} muss die bisherige Versionsbindung aufgehoben werden." = "Selecting “{0}” with iOS {1} will remove the current runtime pin.";
+"Ohne Start reparieren" = "Repair without starting";
+"Reparieren und starten" = "Repair and start";

@@ -142,6 +142,8 @@ struct SimulatorInfo: Identifiable, Hashable {
     let state: String
     let deviceTypeIdentifier: String?
     let lastBootedAt: String?
+    var runtimeIdentifier: String?
+    var runtimeVersion: String?
 
     var id: String { udid }
     var isBooted: Bool { state == "Booted" }

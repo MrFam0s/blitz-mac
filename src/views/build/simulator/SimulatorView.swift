@@ -156,7 +156,11 @@ struct SimulatorView: View {
                         }
                         Button(L10n.tr("Erneut versuchen")) {
                             Task {
-                                await appState.startProjectSimulator()
+                                if appState.simulatorManager.errorMessage != nil {
+                                    await appState.simulatorManager.loadSimulators()
+                                } else {
+                                    await appState.startProjectSimulator()
+                                }
                             }
                         }
                         .buttonStyle(.borderedProminent)
@@ -196,23 +200,13 @@ struct SimulatorView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(interruptedPreview?.message ?? (appState.simulatorManager.selectedDeviceID == nil
-                             ? L10n.tr("Wähle einen Simulator für dieses Projekt") : L10n.tr("Simulator ist startbereit")))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-
-                        if interruptedPreview == nil {
-                            Text(L10n.tr("Die Geräteauswahl wird pro Projekt gespeichert. Andere laufende Simulatoren bleiben geöffnet."))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Button(interruptedPreview?.action ?? L10n.tr("Simulator starten")) {
-                            Task {
-                                await appState.startProjectSimulator()
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(appState.simulatorManager.selectedDeviceID == nil)
+                        SimulatorRecoveryControls(
+                            recovery: appState.simulatorManager.recovery,
+                            interrupted: interruptedPreview,
+                            canStart: appState.simulatorManager.canStart,
+                            repair: { Task { await appState.simulatorManager.repairSelectedDevice(for: appState.activeProject) } },
+                            start: { Task { await appState.startProjectSimulator() } }
+                        )
                     }
                 }
                 .multilineTextAlignment(.center)
@@ -220,6 +214,15 @@ struct SimulatorView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
+        }
+        .safeAreaInset(edge: .top) {
+            if let notice = appState.simulatorManager.createdMessage {
+                Label(notice, systemImage: "info.circle")
+                    .font(.callout)
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
+            }
         }
         .task(id: appState.activeProjectId) {
             await appState.showRunningProjectSimulator()
@@ -407,5 +410,45 @@ struct SimulatorView: View {
             NSEvent.removeMonitor(monitor)
             keyMonitor = nil
         }
+    }
+}
+
+struct SimulatorRecoveryControls: View {
+    let recovery: SimulatorResolution?
+    let interrupted: (message: String, action: String)?
+    let canStart: Bool
+    let repair: () -> Void
+    let start: () -> Void
+
+    private var canRepair: Bool { recovery?.action == .create || recovery?.action == .reuse }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let recovery, let profile = recovery.profile ?? recovery.record.profile {
+                Text(verbatim: profile.name + (profile.runtimeVersion.map { " · iOS " + $0 } ?? ""))
+                    .font(.headline)
+            }
+            Text(recovery?.message ?? interrupted?.message ?? (canStart
+                ? L10n.tr("Simulator ist startbereit") : L10n.tr("Wähle einen Simulator für dieses Projekt")))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if canStart {
+                ViewThatFits(in: .horizontal) {
+                    HStack { actions }.fixedSize()
+                    VStack { actions }
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 430)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if canRepair {
+            Button(L10n.tr("Ohne Start reparieren"), action: repair)
+        }
+        Button(canRepair ? L10n.tr("Reparieren und starten") : interrupted?.action ?? L10n.tr("Simulator starten"),
+               action: start)
+            .buttonStyle(.borderedProminent)
     }
 }

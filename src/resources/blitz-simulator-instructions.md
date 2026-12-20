@@ -5,14 +5,20 @@ den eigenen Projektsimulator über Blitz-MCP. Lies den Skill
 `blitz-project-simulator` unter `.agents/skills/` oder `.claude/skills/`.
 Diese plattformspezifische Zuordnung hat Vorrang vor allgemeinen Gerätebeispielen
 in älteren Blitz-Regeln.
-Ordne den Arbeitsordner mit `project_list` über den aufgelösten Pfad zu und
-prüfe die für dieses Projekt gespeicherte Geräte-UDID. Fehlt sie, nutze den
-Simulator-Resolver des Projekts oder gleiche den ausdrücklich vereinbarten
-Projektsimulator-Namen eindeutig mit dem MCP-Geräteinventar ab. Den bestehenden
-Test-Wrapper des Projekts mit derselben Destination verwenden. Die Auswahl
-`isSelectedForProject` in `simulator_list_devices` gehört zum sichtbaren
-Blitz-Projekt. Prüfe dafür zuerst `project_get_active`. Der Zustand `Booted`
-allein belegt keine Projektzuordnung.
+Ordne den Arbeitsordner mit `project_list` über den aufgelösten Pfad zu.
+Lies `simulator_project_status` mit dieser `projectId` und dem vereinbarten
+`profileId` (Standard `primary`). Nutze für weitere Geräte ausschließlich
+ausdrücklich registrierte Profile. Ein Duo, ein Standardtestgerät und
+Screenshot-Geräte können im selben Projekt unterschiedliche Aufgaben haben.
+`simulator_list_devices` mit denselben IDs dient der Diagnose. Ein laufendes
+Gerät ist kein Beleg für die Projektzuordnung.
+
+Nutze zum Start `simulator_start`, zur beauftragten Reparatur ohne Start
+`simulator_repair`. Bei `create` entsteht ein Gerät ohne bisherige Testdaten.
+Bei unklarer Zuordnung oder unbekannter alter UDID zuerst die konkrete Wahl
+klären. Keine Ersatzgeräte aus dem App-Titel ableiten, keine Simulatoren
+löschen oder zurücksetzen. Prüfe Projekt und Profil erneut und verwende die
+bestätigte `udid` für den Test-Wrapper des Projekts.
 
 Übergib dieselbe UDID als Testdestination und bei jeder Aktion an
 `blitz-iphone`, auch bei `launch_app`, `describe_screen` und `get_screenshot`.

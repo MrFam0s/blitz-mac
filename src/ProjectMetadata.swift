@@ -15,6 +15,8 @@ struct BlitzProjectMetadata: Codable, Sendable {
     var createdAt: Date?
     var lastOpenedAt: Date?
     var simulatorUDID: String?
+    var simulatorSelection: ProjectSimulatorProfile?
+    var simulatorProfiles: [String: ProjectSimulatorProfile]?
     var buildSettings: BuildSettings? { didSet { updateSelectedTargetProjection() } }
     var teamId: String?
     var releaseTargets: [ProjectReleaseTarget]?
@@ -53,9 +55,9 @@ struct BlitzProjectMetadata: Codable, Sendable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case name, type, platform, bundleIdentifier, createdAt, lastOpenedAt, simulatorUDID, buildSettings, teamId
-        case releaseTargets, selectedReleaseTargetId
+        case simulatorSelection, simulatorProfiles, releaseTargets, selectedReleaseTargetId
     }
 
     init(from decoder: Decoder) throws {
@@ -67,6 +69,8 @@ struct BlitzProjectMetadata: Codable, Sendable {
         createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt)
         lastOpenedAt = try values.decodeIfPresent(Date.self, forKey: .lastOpenedAt)
         simulatorUDID = try values.decodeIfPresent(String.self, forKey: .simulatorUDID)
+        simulatorSelection = try values.decodeIfPresent(ProjectSimulatorProfile.self, forKey: .simulatorSelection)
+        simulatorProfiles = try values.decodeIfPresent([String: ProjectSimulatorProfile].self, forKey: .simulatorProfiles)
         buildSettings = try values.decodeIfPresent(BuildSettings.self, forKey: .buildSettings)
         teamId = try values.decodeIfPresent(String.self, forKey: .teamId)
         releaseTargets = try values.decodeIfPresent([ProjectReleaseTarget].self, forKey: .releaseTargets)
