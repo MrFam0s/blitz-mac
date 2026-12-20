@@ -3,11 +3,11 @@
 Public downloads come from this fork's GitHub releases.
 
 <!-- current-release:start -->
-The current public release is **1.0.97, build 119**, with ASC 7.20.0.
+The current public release is **1.0.98, build 120**, with ASC 7.20.0.
 Use this path from the repository root to reference the published DMG.
 
 ```bash
-dmg="build/public/1.0.97-build119/BlitzNeo-1.0.97-arm64.dmg"
+dmg="build/public/1.0.98-build120/BlitzNeo-1.0.98-arm64.dmg"
 ```
 <!-- current-release:end -->
 
