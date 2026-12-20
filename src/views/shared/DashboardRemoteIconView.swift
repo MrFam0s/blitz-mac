@@ -94,6 +94,7 @@ final class DashboardRemoteIconLoader {
 struct DashboardRemoteIconView<Placeholder: View>: View {
     let url: URL
     let refreshRevision: Int
+    let size: CGFloat
     let cornerRadius: CGFloat
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var loader = DashboardRemoteIconLoader()
@@ -106,10 +107,7 @@ struct DashboardRemoteIconView<Placeholder: View>: View {
     var body: some View {
         Group {
             if let image = loader.image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                AppIconThumbnail(image: image, size: size, cornerRadius: cornerRadius)
             } else {
                 placeholder()
             }

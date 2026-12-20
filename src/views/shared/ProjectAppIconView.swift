@@ -258,7 +258,7 @@ struct ASCReleaseAppIcon<Placeholder: View>: View {
                 ProjectAppIconView(project: project, size: size, cornerRadius: cornerRadius, placeholder: placeholder)
             } else if let url = appState.ascManager.remoteAppIconURL {
                 DashboardRemoteIconView(url: url, refreshRevision: DashboardSummaryStore.shared.iconRefreshRevision,
-                                        cornerRadius: cornerRadius, placeholder: placeholder)
+                                        size: size, cornerRadius: cornerRadius, placeholder: placeholder)
                     .id(url)
             } else {
                 placeholder()
@@ -304,10 +304,7 @@ struct ProjectAppIconView<Placeholder: View>: View {
     var body: some View {
         Group {
             if let icon {
-                Image(nsImage: icon)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                AppIconThumbnail(image: icon, size: size, cornerRadius: cornerRadius)
             } else {
                 placeholder()
             }
