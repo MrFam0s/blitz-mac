@@ -103,7 +103,7 @@ simulator UDID and the desired pose. Blitz prefers a local AXe installation that
 permission for Blitz Neo. When AXe hinge support is unavailable, Blitz can use Xcode
 Device Hub with Accessibility permission for Blitz Neo.
 
-On iPhone Duo, the native screenshot export and the updated iPhone MCP
+On iPhone Duo, the live preview, touch checks, native screenshot export and iPhone MCP
 (`0.1.18-blitz.5`) use a compatible AXe to identify the active panel even when
 the app occupies only part of it. In `get_screenshot`, use `display: "outer"`
 or `"inner"` to require that panel. The native PNG retains its full resolution.
