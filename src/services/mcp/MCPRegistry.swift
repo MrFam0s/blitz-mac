@@ -173,12 +173,12 @@ enum MCPRegistry {
         ))
         tools.append(tool(
             name: "simulator_project_status",
-            description: "Read a registered project's simulator identity, last runtime, binding, diagnosis and proposed action. Only udid is a verified selection. Never creates, starts or switches projects.",
+            description: "Read the project simulator without starting, creating or switching projects. Only udid is verified. For a ready device compare its Device Hub name with savedName. If unselected with no savedUDID, set up a dedicated project device only when a test needs it.",
             properties: simulatorScope, required: ["projectId"]
         ))
         tools.append(tool(
             name: "simulator_repair",
-            description: "Repair this project's saved simulator. Can create one empty device when no match exists. Never boots or switches the visible project.",
+            description: "Repair a saved binding without booting or switching projects. May create one empty replacement with the saved Device Hub name. Verify the returned name and udid. An unselected project requires an explicit first selection.",
             properties: simulatorScope, required: ["projectId"]
         ))
         tools.append(tool(
@@ -188,7 +188,7 @@ enum MCPRegistry {
         ))
         tools.append(tool(
             name: "simulator_select_device",
-            description: "Save a specific usable simulator without starting it. Supply purpose to explicitly register an additional named profile.",
+            description: "Bind an existing, dedicated simulator by exact UDID without booting. For new devices set the project and model name in Device Hub at creation. After an external rename, reselect the same UDID and profile to persist the name, then verify simulator_project_status. Supply purpose to register an additional profile.",
             properties: simulatorScope.merging([
                 "udid": ["type": "string", "description": "Exact device UDID"],
                 "purpose": ["type": "string", "enum": ["standard", "duo", "screenshot"]],

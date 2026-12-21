@@ -172,6 +172,73 @@ private final class FixtureStore: SimulatorPreferences {
         }
     }
 
+    @Test func firstSelectionUsesOnlyTheNewProjectDeviceAndLeavesTheOtherProjectRunning() async throws {
+        let store = FixtureStore()
+        let currentProject = try store.add("Reader", "Reader iPhone 17", udid: "running", runtimeID: current)
+        let newProject = try store.add("Notes", udid: nil)
+        let service = FixtureService([
+            device("running", "Reader iPhone 17", phone, current, "Booted"),
+            device("stock", "iPhone 17")
+        ])
+        let manager = SimulatorManager(service: service, store: store)
+        manager.activate(project: currentProject)
+        let scope = ["projectId": newProject.id, "profileId": "primary"]
+        let status = try await manager.simulatorTool("simulator_project_status", scope, activeProjectID: currentProject.id)
+        #expect(status["diagnosis"] as? String == "unselected")
+        #expect(status["proposedAction"] as? String == "select")
+        #expect(status["udid"] == nil && status["savedUDID"] == nil && status["savedName"] == nil)
+        #expect(await service.creations.isEmpty)
+        #expect(store.writes == 0)
+        var choice = scope
+        choice["udid"] = "running"
+        await #expect(throws: SimulatorProblem.foreign) {
+            try await manager.simulatorTool("simulator_select_device", choice, activeProjectID: currentProject.id)
+        }
+        let id = try await service.create(.init(name: "Notes iPhone 17", type: phone, runtime: current))
+        choice["udid"] = id
+        let saved = try await manager.simulatorTool("simulator_select_device", choice, activeProjectID: currentProject.id)
+        #expect(saved["savedName"] as? String == "Notes iPhone 17")
+        #expect(saved["udid"] as? String == id)
+        #expect(await service.starts.isEmpty)
+        let started = try await manager.simulatorTool("simulator_start", scope, activeProjectID: currentProject.id)
+        #expect(started["udid"] as? String == id)
+        #expect(started["name"] as? String == "Notes iPhone 17")
+        #expect(try store.registered(currentProject.id).metadata.simulatorUDID == "running")
+        #expect(manager.projectID == currentProject.id)
+        #expect(await service.starts == [id])
+        #expect(await service.creations.count == 1)
+        #expect(store.writes == 1)
+    }
+
+    @Test func externalRenameIsReadOnlyUntilReselectedAndSurvivesRuntimeReplacement() async throws {
+        let store = FixtureStore()
+        let project = try store.add("Reader", "iPhone 17", runtimeID: current)
+        let name = "Reader iPhone 17"
+        let service = FixtureService([device("old", name, phone, current, "Booted")])
+        let manager = SimulatorManager(service: service, store: store)
+        let scope = ["projectId": project.id]
+        let read = try await manager.simulatorTool("simulator_project_status", scope, activeProjectID: nil)
+        #expect(read["name"] as? String == name)
+        #expect(read["savedName"] as? String == "iPhone 17")
+        #expect(read["udid"] as? String == "old")
+        #expect(store.writes == 0)
+        _ = try await manager.simulatorTool("simulator_select_device",
+            ["projectId": project.id, "udid": "old"], activeProjectID: nil)
+        let verified = try await manager.simulatorTool("simulator_project_status", scope, activeProjectID: nil)
+        #expect(verified["savedName"] as? String == name)
+        #expect(verified["udid"] as? String == "old")
+        #expect(verified["isBooted"] as? Bool == true)
+        #expect(store.writes == 1)
+        #expect(await service.starts.isEmpty)
+        #expect(await service.creations.isEmpty)
+
+        let next = FixtureService([device("stock", "iPhone 17")], runtimes: [runtime("new", "27.4")])
+        let replacement = try await ProjectSimulatorCoordinator(service: next, store: store).run(.repair, project: project)
+        #expect(replacement.created && replacement.profile?.name == name)
+        #expect(await next.creations == [.init(name: name, type: phone, runtime: "new")])
+        #expect(await next.starts.isEmpty)
+    }
+
     @Test func twoScreenshotProfilesAreExplicitAndSeparateFromThePrimary() async throws {
         let store = FixtureStore()
         let project = try store.add("StudioBuddy", "Studio Notes iPhone 17", runtimeID: current)

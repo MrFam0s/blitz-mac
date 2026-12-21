@@ -31,6 +31,7 @@ struct SimulatorResolution {
         ]
         let known = profile ?? record.profile
         result["savedUDID"] = record.udid
+        result["savedName"] = record.profile?.name
         result["name"] = known?.name ?? device?.name
         result["deviceTypeIdentifier"] = known?.deviceTypeIdentifier ?? device?.deviceTypeIdentifier
         result["purpose"] = known?.purpose.rawValue
