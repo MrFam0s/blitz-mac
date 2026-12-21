@@ -6,26 +6,25 @@ import Foundation
 
 @main
 struct BlitzMCPHelper {
-    private struct RequestMetadata {
-        let expectsResponse: Bool
-        let id: Any
-        let startupTimeout: TimeInterval
-        let responseTimeout: TimeInterval
-    }
+    private static let bundleID = "org.amosystems.BlitzNeo"
 
     private enum HelperError: LocalizedError {
-        case emptyResponse, writeFailed, appNotInstalled, launchFailed
+        case writeFailed, appNotInstalled, launchFailed
         var errorDescription: String? {
             switch self {
-            case .emptyResponse: return "Blitz Neo returned an empty response. Reconcile before retrying."
             case .writeFailed: return "Could not write the MCP response. Reconcile before retrying."
-            case .appNotInstalled: return "Blitz Neo was not found in Applications. Open your installed copy to use the release CLI."
+            case .appNotInstalled: return "Blitz Neo was not found in Applications. Open your installed copy to use this tool."
             case .launchFailed: return "macOS could not open Blitz Neo. Allow this command to open the installed app or open Blitz Neo manually."
             }
         }
     }
 
     static func main() async {
+        let bridge = BlitzMCPBridge(
+            socketPath: BlitzMCPTransportPaths.socket.path,
+            version: { installedApp?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development" },
+            launchApp: launchAppIfNeeded
+        )
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
             if arguments == ["iap", "--help"] {
@@ -49,11 +48,7 @@ struct BlitzMCPHelper {
                 }
                 let id = UUID().uuidString
                 let request = try BlitzReleaseCLI.request(invocation, data: data, id: id)
-                guard let response = try BlitzMCPTransport.send(request, socketPath: BlitzMCPTransportPaths.socket.path,
-                    startupTimeout: 30, responseTimeout: parseRequestMetadata(request).responseTimeout,
-                    onListenerUnavailable: launchReleaseAppIfNeeded) else {
-                    throw HelperError.emptyResponse
-                }
+                let response = try bridge.sendToolCall(request, named: invocation.tool)
                 let output = try BlitzReleaseCLI.output(response: response, id: id, tool: invocation.tool)
                 print(output.json)
                 if output.failed { exit(1) }
@@ -65,7 +60,11 @@ struct BlitzMCPHelper {
         }
         do {
             for try await line in FileHandle.standardInput.bytes.lines {
-                try handleLine(String(line))
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                if let response = bridge.response(to: trimmed) {
+                    try writeLine(response, to: STDOUT_FILENO)
+                }
             }
         } catch {
             log("MCP helper stopped: \(error.localizedDescription)")
@@ -73,90 +72,24 @@ struct BlitzMCPHelper {
         }
     }
 
-    private static func launchReleaseAppIfNeeded() throws {
-        let bundleID = "org.amosystems.BlitzNeo"
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty { return }
-
-        // Launch an installed copy only. Launch Services may also know about
-        // mounted DMGs, old builds and backups with the same bundle identifier.
+    private static var installedApp: Bundle? {
+        // Launch Services may also know about mounted DMGs and backups.
         let directories = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
-        guard let app = directories.map({ $0.appendingPathComponent("Blitz Neo.app") })
-            .first(where: { Bundle(url: $0)?.bundleIdentifier == bundleID }) else {
-            throw HelperError.appNotInstalled
-        }
+        return directories.lazy.compactMap { Bundle(url: $0.appendingPathComponent("Blitz Neo.app")) }
+            .first { $0.bundleIdentifier == bundleID }
+    }
+
+    private static func launchAppIfNeeded() throws {
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty { return }
+        guard let app = installedApp else { throw HelperError.appNotInstalled }
         let launcher = Process()
         launcher.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        launcher.arguments = ["-g", app.path]
+        launcher.arguments = ["-g", app.bundleURL.path]
+        launcher.standardInput = FileHandle.nullDevice
+        launcher.standardOutput = FileHandle.nullDevice
         do { try launcher.run() } catch { throw HelperError.launchFailed }
         launcher.waitUntilExit()
         guard launcher.terminationStatus == 0 else { throw HelperError.launchFailed }
-    }
-
-    private static func handleLine(_ line: String) throws {
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-
-        let metadata = parseRequestMetadata(trimmed)
-
-        do {
-            if let response = try sendRequest(trimmed, metadata: metadata) {
-                try writeLine(response, to: STDOUT_FILENO)
-            }
-        } catch {
-            if metadata.expectsResponse {
-                let response = errorResponse(id: metadata.id, message: error.localizedDescription)
-                try writeLine(response, to: STDOUT_FILENO)
-            } else {
-                log("Notification failed: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private static func parseRequestMetadata(_ line: String) -> RequestMetadata {
-        guard let data = line.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return RequestMetadata(expectsResponse: true, id: NSNull(), startupTimeout: 10, responseTimeout: 30)
-        }
-
-        let method = json["method"] as? String ?? ""
-        let params = json["params"] as? [String: Any]
-        let tool = method == "tools/call" ? params?["name"] as? String : nil
-        let responseTimeout: TimeInterval
-        switch tool {
-        case "store_preview_upload": responseTimeout = 6_120
-        case "store_availability_set": responseTimeout = 7_200 // Apple updates each existing storefront separately.
-        case "store_china_declaration_set": responseTimeout = 600
-        case "store_customer_review_reply": responseTimeout = 600 // Allow for the approval dialog and ownership checks.
-        default: responseTimeout = method == "initialize" ? 30 : 300
-        }
-        return RequestMetadata(
-            expectsResponse: json["id"] != nil,
-            id: json["id"] ?? NSNull(),
-            startupTimeout: method == "initialize" ? 30 : 10,
-            responseTimeout: responseTimeout
-        )
-    }
-
-    private static func sendRequest(_ line: String, metadata: RequestMetadata) throws -> String? {
-        try BlitzMCPTransport.send(line, socketPath: BlitzMCPTransportPaths.socket.path,
-            startupTimeout: metadata.startupTimeout, responseTimeout: metadata.responseTimeout,
-            expectsResponse: metadata.expectsResponse)
-    }
-
-    private static func errorResponse(id: Any, message: String) -> String {
-        let payload: [String: Any] = [
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": [
-                "code": -32000,
-                "message": message
-            ] as [String: Any]
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload),
-              let json = String(data: data, encoding: .utf8) else {
-            return #"{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Unknown Blitz Neo MCP error."}}"#
-        }
-        return json
     }
 
     private static func log(_ message: String) {

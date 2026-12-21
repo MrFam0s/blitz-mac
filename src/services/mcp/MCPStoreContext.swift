@@ -1,36 +1,6 @@
 import CoreFoundation
 import Foundation
 
-extension MCPRegistry {
-    static let storeTools = chinaTools() + previewTools() + storefrontTools() + customerReviewTools() + iapSaleTools()
-    static func isStoreTool(_ name: String) -> Bool { storeTools.contains { $0["name"] as? String == name } }
-
-    static func storeTool(name: String, description: String, properties: [String: Any], required: [String],
-                          appTargetOnly: Bool = false) -> [String: Any] {
-        let id = ["type": "string", "minLength": 1] as [String: Any]
-        var targetFields: [String: Any] = ["projectId": id, "releaseTargetId": id, "appId": id, "bundleId": id, "platform": id]
-        if appTargetOnly {
-            targetFields["platform"] = ["type": "string", "enum": ProjectPlatform.allCases.map(\.ascPlatformValue)]
-        } else {
-            targetFields["versionId"] = id
-        }
-        let target: [String: Any] = [
-            "type": "object", "additionalProperties": false,
-            "properties": targetFields,
-            "required": ["projectId", "appId", "bundleId", "platform"] + (name.hasPrefix("store_preview") ? ["versionId"] : [])
-        ]
-        var fields = properties
-        fields["target"] = target
-        fields["accountKey"] = id
-        if !appTargetOnly { fields["operationId"] = id }
-        let scope = appTargetOnly ? " Pass accountKey and the registered project target from get_release_targets."
-            : " Pass accountKey and exactly one of operationId (existing release) or target (registered project target)."
-        let requiredFields = ["accountKey"] + required + (appTargetOnly ? ["target"] : [])
-        return ["name": name, "description": description + scope,
-                "inputSchema": ["type": "object", "properties": fields, "required": requiredFields, "additionalProperties": false] as [String: Any]]
-    }
-}
-
 enum MCPStoreArguments {
     static func validate(_ name: String, _ args: [String: Any]) throws {
         guard let tool = MCPRegistry.storeTools.first(where: { $0["name"] as? String == name }),

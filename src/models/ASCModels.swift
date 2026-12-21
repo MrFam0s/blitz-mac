@@ -1,3 +1,4 @@
+import BlitzMCPCommon
 import Foundation
 import Security
 import CryptoKit
@@ -277,23 +278,7 @@ struct ASCVersionLocalization: Codable, Identifiable {
 
 // MARK: - ScreenshotSet
 
-enum ScreenshotDeviceType: String, CaseIterable, Identifiable {
-    case iPhone = "APP_IPHONE_67"
-    case iPhone61 = "APP_IPHONE_61"
-    case iPhone65 = "APP_IPHONE_65"
-    case iPhoneDuo = "APP_IPHONE_DUO"
-    case iPad = "APP_IPAD_PRO_3GEN_129"
-    case mac = "APP_DESKTOP"
-
-    var id: String { rawValue }
-
-    static func types(for platform: ProjectPlatform) -> [Self] {
-        switch platform {
-        case .iOS: [.iPhone, .iPhone61, .iPhone65, .iPhoneDuo, .iPad]
-        case .macOS: [.mac]
-        }
-    }
-}
+typealias ScreenshotDeviceType = BlitzMCPCommon.ScreenshotDeviceType
 
 struct ASCScreenshotSet: Codable, Identifiable {
     let id: String

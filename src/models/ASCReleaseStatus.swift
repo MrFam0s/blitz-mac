@@ -330,8 +330,3 @@ enum ASCReleaseStatus {
         return formatter.date(from: trimmed)
     }
 }
-
-// ASC uses a different spelling than the local project platform.
-extension ProjectPlatform {
-    var ascPlatformValue: String { self == .macOS ? "MAC_OS" : "IOS" }
-}

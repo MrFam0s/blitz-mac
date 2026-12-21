@@ -12,28 +12,10 @@ struct MCPExpectedTarget: Equatable, Sendable {
     let versionId: String?
     let releaseTargetId: String?
 
-    static let boundTools: Set<String> = [
-        "asc_fill_form", "asc_select_version", "asc_create_version", "asc_open_submit_preview",
-        "app_information_switch_localization", "store_listing_switch_localization",
-        "screenshots_switch_localization", "screenshots_put_track_slot", "screenshots_remove_track_slot",
-        "screenshots_reorder_track", "screenshots_save", "asc_create_iap", "asc_create_subscription",
-        "asc_set_app_price", "app_store_setup_signing", "app_store_build", "app_store_upload",
-    ]
-
     static func requiresBinding(tool: String, arguments: [String: Any]) -> Bool {
         // The pre-Store identity form has its own confirmed operation protocol.
         if tool == "asc_fill_form", arguments["tab"] as? String == "settings.bundleId" { return false }
-        return boundTools.contains(tool)
-    }
-
-    static var schema: [String: Any] {
-        let strings = ["projectId", "projectPath", "appId", "bundleId", "platform", "accountKey"]
-        var properties = Dictionary(uniqueKeysWithValues: strings.map { ($0, ["type": "string", "minLength": 1] as [String: Any]) })
-        properties["versionId"] = ["type": ["string", "null"], "description": "Exact selected version ID, or explicit null when none is selected."]
-        properties["releaseTargetId"] = ["type": "string", "description": "Exact configured release target. Required for projects with multiple targets; copy from get_release_context."]
-        return ["type": "object", "additionalProperties": false, "properties": properties,
-                "required": strings + ["versionId"],
-                "description": "Copy expectedTarget from get_release_context for the intended project/app. Re-read after changing version; never substitute the current selection implicitly."]
+        return MCPRegistry.boundTools.contains(tool)
     }
 
     init(json: [String: Any]) throws {

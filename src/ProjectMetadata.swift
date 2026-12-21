@@ -1,10 +1,7 @@
+import BlitzMCPCommon
 import Foundation
 
-/// Target platform for a project
-enum ProjectPlatform: String, Codable, Sendable, CaseIterable {
-    case iOS
-    case macOS
-}
+typealias ProjectPlatform = BlitzMCPCommon.ProjectPlatform
 
 /// Represents the `.blitz/project.json` metadata file
 struct BlitzProjectMetadata: Codable, Sendable {
