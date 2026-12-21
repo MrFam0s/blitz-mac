@@ -13,7 +13,7 @@ struct ASCCustomerReviewResponse: Identifiable, Equatable, Decodable {
         return self
     }
 
-    static let maxBodyLength = 5_970
+    static let maxBodyLength = MCPRegistry.reviewReplyMaxLength
     static func isValidBody(_ text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && text.unicodeScalars.count <= maxBodyLength && !text.utf8.contains(0)

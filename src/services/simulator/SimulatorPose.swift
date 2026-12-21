@@ -1,10 +1,11 @@
 // Modified for the AmoSystems Blitz Neo maintenance fork (2026).
 import AppKit
 import ApplicationServices
+import BlitzMCPCommon
 
-enum SimulatorPose: String, CaseIterable {
-    case closed, partiallyOpen, open
+typealias SimulatorPose = BlitzMCPCommon.SimulatorPose
 
+extension SimulatorPose {
     var label: String {
         switch self {
         case .closed: L10n.tr("Geschlossen")

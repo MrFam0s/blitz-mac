@@ -1,27 +1,6 @@
 import CoreFoundation
 import Foundation
 
-extension MCPRegistry {
-    static func chinaTools() -> [[String: Any]] {
-        let string = ["type": "string", "minLength": 1] as [String: Any]
-        return [
-            storeTool(name: "store_china_declarations_get",
-                      description: "Read mainland China compliance requirements through the cached Apple web session bound to this app. Returns providerId, requirementId, status, formId and required actions. List status does not disclose a saved Yes/No.",
-                      properties: ["providerId": string], required: []),
-            storeTool(name: "store_china_declaration_set",
-                      description: "File one expressly authorized, product-verified mainland China declaration for the app and provider from the read tool. Supports positive answers with filing records or evidence in the registered project. A saved receipt is reconciled with Apple's current form. Pending forms are read-only. For an authorized correction of a collected editable answer provide its exact replacingFormId.",
-                      properties: ["providerId": string, "requirementId": string,
-                                   "requirement": ["type": "string", "enum": ["AI_GENERATED_CONTENT", "SECURITY_ASSESSMENT"]],
-                                   "declared": ["type": "boolean"], "confirm": ["type": "boolean", "enum": [true]],
-                                   "filingType": ["type": "string", "enum": ["LLM", "ALGORITHM"]],
-                                   "filingName": string, "filingNumber": string, "thirdPartyTechnology": ["type": "boolean"],
-                                   "thirdPartyAuthorizationPath": string, "proofPath": string, "reportPath": string,
-                                   "replacingFormId": string],
-                      required: ["providerId", "requirementId", "requirement", "declared", "confirm"])
-        ]
-    }
-}
-
 extension MCPExecutor {
     func executeChinaTool(name: String, arguments: [String: Any], context: MCPStoreContext) async throws -> [String: Any] {
         let writing = name == "store_china_declaration_set"

@@ -1,25 +1,5 @@
 import Foundation
 
-extension MCPRegistry {
-    static func customerReviewTools() -> [[String: Any]] {
-        [
-            storeTool(name: "store_customer_reviews_list",
-                      description: "Read customer reviews for one app and platform across its Store versions. Each review includes its id, versionId, rating, text, date, territory and current developer response with its revision.",
-                      properties: ["limit": ["type": "integer", "minimum": 1, "maximum": 200, "default": 50]],
-                      required: [], appTargetOnly: true),
-            storeTool(name: "store_customer_review_reply",
-                      description: "Send the exact authorized public developer reply to one customer review. Copy the review's id and versionId from store_customer_reviews_list. Omit expectedResponseRevision to create a first response, or pass the listed response revision to authorize replacing that exact response. After an uncertain result, read the review again before taking further action.",
-                      properties: [
-                        "reviewId": ["type": "string", "minLength": 1],
-                        "versionId": ["type": "string", "description": "Store version that owns the customer review, as returned by the list."],
-                        "responseBody": ["type": "string", "minLength": 1, "maxLength": ASCCustomerReviewResponse.maxBodyLength],
-                        "expectedResponseRevision": ["type": "string", "minLength": 1],
-                        "confirm": ["type": "boolean", "enum": [true], "description": "True only when the user authorized this exact public reply to this review."]
-                      ], required: ["reviewId", "versionId", "responseBody", "confirm"], appTargetOnly: true)
-        ]
-    }
-}
-
 extension MCPExecutor {
     static func customerReviewPayload(_ review: ASCCustomerReview) -> [String: Any] {
         [

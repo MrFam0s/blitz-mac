@@ -1,10 +1,11 @@
 // Modified for the AmoSystems Blitz Neo maintenance fork (2026).
+import BlitzMCPCommon
 import Darwin
 import Foundation
 
 /// MCP server endpoint owned by the Blitz app.
-/// Codex launches a separate stdio helper, and the helper forwards each JSON-RPC
-/// request over a Unix domain socket to the running app.
+/// The stdio helper handles discovery locally and forwards tool calls over
+/// a Unix domain socket. Direct socket clients use the same request parser.
 actor MCPServerService {
     private var acceptSource: DispatchSourceRead?
     private var serverSocket: Int32 = -1
@@ -206,85 +207,18 @@ actor MCPServerService {
     }
 
     private func processMCPLine(_ line: String) async -> String? {
-        guard let body = line.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
-            return errorResponse(id: NSNull(), code: -32700, message: "Invalid MCP JSON.")
-        }
-
-        guard let methodName = json["method"] as? String else {
-            return errorResponse(id: json["id"] ?? NSNull(), code: -32600, message: "Invalid MCP request.")
-        }
-
-        let id: Any = json["id"] ?? NSNull()
-        let hasResponseID = json["id"] != nil
-        let isNotification = !hasResponseID || methodName.hasPrefix("notifications/")
-        let params = json["params"] as? [String: Any] ?? [:]
-
-        let result: Any
-        switch methodName {
-        case "initialize":
-            let clientVersion = params["protocolVersion"] as? String ?? "2024-11-05"
-            result = [
-                "protocolVersion": clientVersion,
-                "capabilities": [
-                    "tools": ["listChanged": false]
-                ],
-                "serverInfo": [
-                    "name": "blitz-mcp",
-                    "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
-                ]
-            ] as [String: Any]
-
-        case "notifications/initialized":
-            return nil
-
-        case "tools/list":
-            result = [
-                "tools": MCPRegistry.allTools()
-            ]
-
-        case "tools/call":
-            let toolName = params["name"] as? String ?? ""
-            let toolArgs = params["arguments"] as? [String: Any] ?? [:]
+        switch BlitzMCPRequest.parse(line, version:
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development") {
+        case .local(let response):
+            return response
+        case .call(let id, let name, let arguments):
             do {
-                result = try await toolExecutor.execute(name: toolName, arguments: toolArgs)
+                let result = try await toolExecutor.execute(name: name, arguments: arguments)
+                return BlitzMCPRequest.success(id: id, result: result)
             } catch {
-                return errorResponse(id: id, code: -32603, message: error.localizedDescription)
+                return BlitzMCPRequest.error(id: id, code: -32603, message: error.localizedDescription)
             }
-
-        default:
-            if isNotification { return nil }
-            return errorResponse(id: id, code: -32601, message: "Unknown MCP method: \(methodName)")
         }
-
-        if isNotification { return nil }
-
-        let response: [String: Any] = [
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": result
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: response),
-              let json = String(data: data, encoding: .utf8) else {
-            return errorResponse(id: id, code: -32603, message: "Failed to encode MCP response.")
-        }
-        return json
-    }
-
-    private func errorResponse(id: Any, code: Int, message: String) -> String {
-        let payload: [String: Any] = [
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": [
-                "code": code,
-                "message": message
-            ] as [String: Any]
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload),
-              let json = String(data: data, encoding: .utf8) else {
-            return #"{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"MCP error."}}"#
-        }
-        return json
     }
 
     enum MCPError: Error, LocalizedError {

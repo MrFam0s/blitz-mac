@@ -125,11 +125,20 @@ struct BlitzMCPTransportTests {
 
     @Test(arguments: [true, false], [true, false])
     func sendsOnceWithExistingOrStartedListener(alreadyListening: Bool, reply: Bool) async throws {
+        try await checkSingleSend(alreadyListening: alreadyListening, reply: reply, viaBridge: false)
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func stdioLaunchesOnlyForMissingListenerAndNeverReplays(alreadyListening: Bool, reply: Bool) async throws {
+        try await checkSingleSend(alreadyListening: alreadyListening, reply: reply, viaBridge: true)
+    }
+
+    private func checkSingleSend(alreadyListening: Bool, reply: Bool, viaBridge: Bool) async throws {
         let path = "/tmp/blitz-transport-\(UUID().uuidString).sock"
         let listener = socket(AF_UNIX, SOCK_STREAM, 0)
         try #require(listener >= 0)
         defer { Darwin.close(listener); unlink(path) }
-        let request = "{\"method\":\"test\"}"
+        let request = #"{"jsonrpc":"2.0","id":"original","method":"tools/call","params":{"name":"simulator_project_status","arguments":{"projectId":"example"}}}"#
         func startServer() throws -> Task<Int, Never> {
             var address = sockaddr_un()
             address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
@@ -172,7 +181,18 @@ struct BlitzMCPTransportTests {
                 server = try startServer()
             }
         }
-        if reply {
+        if viaBridge {
+            let bridge = BlitzMCPBridge(socketPath: path, version: { "test" }, launchApp: onUnavailable)
+            let response = try #require(bridge.response(to: request))
+            if reply {
+                #expect(response == "{\"received\":true}")
+            } else {
+                let error = try #require(JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any])
+                #expect(error["id"] as? String == "original")
+                #expect((error["error"] as? [String: Any])?["message"] as? String ==
+                    BlitzMCPTransport.Failure.outcomeUnknown.localizedDescription)
+            }
+        } else if reply {
             #expect(try BlitzMCPTransport.send(request, socketPath: path,
                 startupTimeout: 2, responseTimeout: 1, onListenerUnavailable: onUnavailable) == "{\"received\":true}")
         } else {

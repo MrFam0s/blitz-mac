@@ -12,12 +12,7 @@ struct MCPStorePreviews {
     typealias Runner = ([String], TimeInterval) async throws -> String
     // ASC can wait 30 minutes for another media upload and up to one hour for a large file.
     static let uploadTimeout: TimeInterval = 5_700
-    static let devices = [
-        "IOS": ["IPHONE_DUO", "IPHONE_69", "IPHONE_67", "IPHONE_65", "IPHONE_61", "IPHONE_58", "IPHONE_55",
-                "IPHONE_47", "IPHONE_40", "IPHONE_35", "IPAD_PRO_3GEN_129", "IPAD_PRO_3GEN_11",
-                "IPAD_PRO_129", "IPAD_105", "IPAD_97"],
-        "MAC_OS": ["DESKTOP"], "TV_OS": ["APPLE_TV"], "VISION_OS": ["APPLE_VISION_PRO"]
-    ]
+    static let devices = MCPRegistry.previewDevices
 
     let appID: String
     let versionID: String

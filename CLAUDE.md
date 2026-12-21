@@ -63,9 +63,9 @@ Single `AppState` (`@Observable`) object at `AppState.swift` holds all app state
 Agent ←stdio→ ~/.blitz/blitz-macos-mcp ←Unix socket→ MCPServerService (Swift actor)
 ```
 
-- `MCPServerService` serves the local socket; a running listener does not prove an agent is connected.
-- `MCPToolRegistry` defines the available tools. Agent configuration can restrict this list independently.
-- `MCPToolExecutor` executes tool calls. Mutations retain Blitz's own approval and release checks.
+- `BlitzMCPBridge` handles initialization, pings and discovery locally. The first tool call starts the installed app if needed and waits for `MCPServerService` to accept the connection.
+- `MCPRegistry` in `BlitzMCPCommon` defines the available tools for both endpoints. Agent configuration can restrict this list independently.
+- `MCPExecutor` executes tool calls in the app. Mutations retain Blitz's own approval and release checks.
 - `~/.blitz/bin/blitz-neo release` uses the same helper and release journal. See `docs/release-workflow.md`.
 - App and `asc` share the pinned bundled helper; the optional shell entry only adds command lookup paths.
 - Settings inspect integrations without rewriting global client configuration. Codex tool allowlists and approvals are separate concepts.
