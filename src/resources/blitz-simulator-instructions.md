@@ -13,6 +13,14 @@ Screenshot-Geräte können im selben Projekt unterschiedliche Aufgaben haben.
 `simulator_list_devices` mit denselben IDs dient der Diagnose. Ein laufendes
 Gerät ist kein Beleg für die Projektzuordnung.
 
+Jedes Projekt behält einen eigenen Hauptsimulator für parallele Tests.
+Bei `diagnosis=unselected` ohne gespeicherte UDID richte ihn erst beim ersten
+Test mit Gerätebedarf nach dem Skill ein. Prüfe zuerst vorhandene Geräte.
+Verwende bei der Anlage im Device Hub den vereinbarten Projektnamen mit
+Modell, etwa `Beispiel iPhone 18 Pro`. Nach Anlage oder Umbenennung speichere
+genau diese UDID mit `simulator_select_device` und prüfe Namen und ID erneut
+in Blitz und Xcode. Keine fremden oder allgemeinen Geräte umwidmen.
+
 Nutze zum Start `simulator_start`, zur beauftragten Reparatur ohne Start
 `simulator_repair`. Bei `create` entsteht ein Gerät ohne bisherige Testdaten.
 Bei unklarer Zuordnung oder unbekannter alter UDID zuerst die konkrete Wahl
