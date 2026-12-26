@@ -41,7 +41,7 @@ struct AppReviewInfo: Codable, Equatable {
     }
 }
 
-private func reviewDigest(_ data: Data) -> String {
+func reviewDigest(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 

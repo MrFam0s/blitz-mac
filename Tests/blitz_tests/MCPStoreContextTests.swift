@@ -38,11 +38,12 @@ struct MCPStoreContextTests {
 
     @Test func newWritesHaveScopedApprovalCategories() {
         let names = MCPRegistry.storeTools.compactMap { $0["name"] as? String }
-        #expect(Set(names).count == 15)
+        #expect(Set(names).count == 18)
         for name in names {
             #expect(MCPRegistry.allToolNames().filter { $0 == name }.count == 1)
             let category = MCPRegistry.category(for: name)
-            if name.hasSuffix("_get") || name.hasSuffix("_list") || name == "store_review_contact_prepare" { #expect(category == .query) }
+            if name.hasSuffix("_get") || name.hasSuffix("_list") || ["store_review_contact_prepare", "store_review_contact_open", "store_review_contact_receipt"].contains(name) { #expect(category == .query) }
+            else if name == "store_review_contact_send" { #expect(category == .ascReviewContact) }
             else if name == "store_review_reply" { #expect(category == .ascReviewReply) }
             else if name.hasPrefix("store_preview") { #expect(category == .ascPreviewMutation) }
             else if name.hasPrefix("store_china") { #expect(category == .ascComplianceMutation) }

@@ -13,10 +13,13 @@ enum MCPStoreArguments {
                 if let value = target[key] as? String, !ReleaseWorkflowTarget.validID(value) { throw ReleaseWorkflowError.invalidTarget }
             }
         }
-        for key in ["reviewId", "versionId", "iapId", "threadId"] {
+        for key in ["reviewId", "versionId", "iapId", "threadId", "submissionId"] {
             if let id = args[key] as? String, !ReleaseWorkflowTarget.validID(id) { throw ReleaseWorkflowError.invalidTarget }
         }
         if name.hasPrefix("store_review_") {
+            if let formID = args["formId"] as? String, UUID(uuidString: formID) == nil {
+                throw MCPServerService.MCPError.invalidToolArgs
+            }
             if let details = args["details"] as? String, details.unicodeScalars.count > 3000 { throw MCPServerService.MCPError.invalidToolArgs }
             if let revision = args["revision"] as? String, revision.utf8.count != 64 || !revision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
                 throw MCPServerService.MCPError.invalidToolArgs
@@ -41,7 +44,7 @@ enum MCPStoreArguments {
             case "string":
                 guard let string = value as? String else { throw invalid }
                 if key == "responseBody" {
-                    if properties["threadId"] != nil {
+                    if properties["threadId"] != nil || properties["topic"] != nil {
                         guard ReviewReply.valid(string) else { throw ReviewContactError.invalidText }
                     } else {
                         guard ASCCustomerReviewResponse.isValidBody(string) else { throw invalid }

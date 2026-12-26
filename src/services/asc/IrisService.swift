@@ -43,6 +43,29 @@ actor IrisService {
 
     // MARK: - Public API
 
+    /// Same read-only app lookup as the ASC web client. Opening a support
+    /// form must not require access to any Resolution Center conversations.
+    func confirmSupportApp(_ info: AppReviewInfo) async throws -> String {
+        struct Response: Decodable {
+            struct Resource: Decodable {
+                struct Attributes: Decodable { let bundleId: String }
+                let id: String
+                let attributes: Attributes
+            }
+            let data: Resource
+        }
+        guard !info.appId.isEmpty, info.appId.utf8.allSatisfy({ (48...57).contains($0) }),
+              session.hasVerifiedImport(), let provider = session.publicProviderId else { throw ReviewContactError.unavailable }
+        let app: Response
+        do {
+            app = try await get("\(Self.baseURL)/apps/\(info.appId)")
+        } catch IrisError.sessionExpired {
+            throw ReviewContactError.unavailable
+        }
+        guard app.data.id == info.appId, app.data.attributes.bundleId == info.bundleId else { throw ReviewContactError.changed }
+        return provider
+    }
+
     // Match the app-wide query supported by the pinned ASC client. Asking for
     // version relationships avoids guessing from prose in a reviewer's message.
     nonisolated static func resolutionCenterThreadsURL(appId: String) -> URL {

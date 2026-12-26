@@ -35,7 +35,7 @@ struct ReviewContactButton: View {
                 presentation = nil
                 Task { @MainActor in
                     await Task.yield()
-                    asc.openWebAuth()
+                    asc.openWebAuth(requireDeveloperPortal: true)
                 }
             }, didReply: {
                 Task { await asc.fetchRejectionFeedback(force: true) }
@@ -72,6 +72,7 @@ struct ReviewContactSheet: View {
     @State private var notice: String?
     @State private var result: ReviewDelivery?
     @State private var confirming = false
+    @State private var form: ReviewSupportSession?
     @State private var drafts: [String: String] = [:]
     @State private var urgency = ""
     @State private var previousDraft: String?
@@ -152,7 +153,8 @@ struct ReviewContactSheet: View {
                 Button(L10n.tr("Schließen")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if let info {
-                    Button(L10n.tr("Kopieren und Formular öffnen")) { run { try await openForm(info) } }
+                    Button(L10n.tr("Anfrage prüfen …")) { run { try await openForm(info) } }
+                        .buttonStyle(.bordered)
                         .disabled(!ready || result != nil)
                     if canReply {
                         Button(L10n.tr("Apple antworten …")) { confirming = true }
@@ -168,6 +170,21 @@ struct ReviewContactSheet: View {
             busy = true
             defer { busy = false }
             do { try await load() } catch { self.error = error.localizedDescription }
+        }
+        .sheet(item: $form) { session in
+            ReviewSupportForm(session: session, close: { form = nil }, signIn: {
+                form = nil
+                signIn()
+            })
+            .task { await session.load() }
+            .onDisappear {
+                session.close()
+                if session.phase == .confirmed || session.phase == .unknown {
+                    notice = session.phase == .confirmed
+                        ? L10n.tr("Apple hat den Eingang der Anfrage bestätigt.")
+                        : L10n.tr("Versand ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Bitte nicht erneut senden.")
+                }
+            }
         }
         .onChange(of: topic) { _, _ in resetNotices() }
         .onChange(of: selectedID) { _, _ in
@@ -267,7 +284,7 @@ struct ReviewContactSheet: View {
                 .accessibilityLabel(L10n.tr("Entwurf"))
             Text(canReply
                  ? L10n.tr("Die Antwort geht direkt an Apple. Für eine separate Anfrage nutze das Formular.")
-                 : L10n.tr("Füge den kopierten Text in Apples Formular ein und sende die Anfrage dort ab."))
+                 : L10n.tr("Blitz füllt das Apple-Formular aus. Du prüfst den Text und entscheidest über den Versand."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.disabled(result != nil)
     }
@@ -322,11 +339,8 @@ struct ReviewContactSheet: View {
 
     private func openForm(_ info: AppReviewInfo) async throws {
         guard ready, try await contact.current() == info else { throw ReviewContactError.changed }
-        NSPasteboard.general.clearContents()
-        guard NSPasteboard.general.setString(text, forType: .string) else { throw CocoaError(.fileWriteUnknown) }
-        notice = NSWorkspace.shared.open(topic.contactURL)
-            ? L10n.tr("Formular geöffnet. Die Anfrage wurde noch nicht gesendet.")
-            : L10n.tr("Text kopiert. Öffne das Apple-Kontaktformular im Browser.")
+        let request = try ReviewSupportRequest(info, account: contact.target.accountKey, topic: topic, body: text)
+        form = ReviewSupportSession(request: request, contact: contact)
     }
 
     private func send() async throws {

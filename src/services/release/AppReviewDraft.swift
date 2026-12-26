@@ -7,7 +7,14 @@ enum ReviewTopic: String, Codable, CaseIterable {
     case status, clarification, expedite
 
     var contactURL: URL {
-        URL(string: "https://developer.apple.com/contact/app-store/" + (self == .expedite ? "?topic=expedite" : ""))!
+        switch self {
+        case .status:
+            URL(string: "https://developer.apple.com/contact/topic/SC1103/subtopic/30020/solution/CONTACT.EML.GEN/details")!
+        case .expedite:
+            URL(string: "https://developer.apple.com/contact/app-store/?topic=expedite")!
+        case .clarification:
+            URL(string: "https://developer.apple.com/contact/request/app-review/support/")!
+        }
     }
 
     var title: String {

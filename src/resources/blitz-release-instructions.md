@@ -6,10 +6,15 @@ Versions-, Test- und Buildregeln gelten weiterhin.
 
 Für **„Apple zur App-Prüfung kontaktieren“** nutze `blitz-release`.
 Prüfe zuerst den aktuellen Stand. Eine reine Statusabfrage endet dort.
-Für eine neue Statusanfrage oder beschleunigte Prüfung bereitet
-`store_review_contact_prepare` den Text mit Apples Formularlink vor.
-Erst das Absenden im Formular eröffnet die Anfrage. Bei Rückfragen zu
-Ablehnungen lies die zugehörige Unterhaltung mit `store_review_threads_list`.
+Für neue Anfragen nutze `store_review_contact_prepare` und prüfe den Entwurf
+und frühere Versandversuche. Fülle das passende Apple-Formular über
+`store_review_contact_open` direkt in Blitz aus. Gib nur bei `ready: true`
+und ausdrücklicher Freigabe den unveränderten Text mit `formId` und
+`confirm: true` einmal über `store_review_contact_send` frei. Prüfe bei
+Unklarheit `store_review_contact_receipt`. Melde den Eingang nur bei
+`confirmed` und `verified: true`. Kein automatischer Browserwechsel.
+Bei Rückfragen zu Ablehnungen lies die zugehörige Unterhaltung mit
+`store_review_threads_list`.
 Nutze `store_review_reply` nur für eine ausdrücklich freigegebene Antwort.
 Bei unklarem Versand lies erneut den Verlauf. Keine automatische Wiederholung
 oder Wiedereinreichung. CLI-Hilfe bei fehlenden Werkzeugen gibt

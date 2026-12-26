@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.101 (build 126)
+
+- Prepare and check new App Review requests in Blitz using Apple's topic-specific contact forms. Open Safari only on request.
+- Preview a form, authorize the exact message and read a delivery receipt through the release CLI or MCP. A missing confirmation prevents automatic resending.
+
 ## 1.0.100 (build 125)
 
 - Contact Apple from the review timeline. Prepare a status inquiry or an expedited request with the verified submission details, then finish it in Apple's form. Edit German or English drafts manually or use optional on-device writing assistance.
