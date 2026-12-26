@@ -1,5 +1,6 @@
 // Modified for the AmoSystems Blitz Neo maintenance fork (2026).
 import Foundation
+import WebKit
 
 /// A late navigation event or deadline must never complete a newer page load.
 struct ASCWebLoginNavigation {
@@ -48,6 +49,18 @@ enum ASCWebLoginStoreIdentity {
 
     static func current(in defaults: UserDefaults = .standard) -> UUID {
         defaults.string(forKey: preferenceKey).flatMap(UUID.init(uuidString:)) ?? original
+    }
+
+    // Keep session-only website data alive across the sign-in and preview
+    // windows. Never reuse a previous store after an explicit account switch.
+    @MainActor private static var retained: (id: UUID, store: WKWebsiteDataStore)?
+
+    @MainActor static func websiteStore() -> WKWebsiteDataStore {
+        let id = current()
+        if let retained, retained.id == id { return retained.store }
+        let store = WKWebsiteDataStore(forIdentifier: id)
+        retained = (id, store)
+        return store
     }
 
     @discardableResult static func rotate(in defaults: UserDefaults = .standard) -> UUID {

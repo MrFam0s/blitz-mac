@@ -13,7 +13,9 @@
 "Der angezeigte Text eröffnet eine neue Supportanfrage. Die App wird dadurch nicht erneut eingereicht." = "This message opens a new support case. It does not resubmit your app.";
 "Apple-Formular wird geladen und ausgefüllt …" = "Loading and filling in Apple’s form…";
 "Formular ausgefüllt und geprüft. Die Anfrage ist noch nicht gesendet." = "Form filled in and checked. Your request hasn’t been sent yet.";
-"Apple verlangt für das Kontaktformular eine Anmeldung im Developer-Portal. Melde dich in Blitz an und prüfe die Anfrage erneut." = "Apple requires a Developer Portal login for this form. Sign in through Blitz and review the request again.";
+"Melde dich für das Kontaktformular bei Apple an. Blitz prüft danach deinen Entwurf erneut." = "Sign in to Apple for this contact form. Blitz will then check your draft again.";
+"Apple hat das Kontaktformular nicht freigegeben. Dein Entwurf bleibt erhalten. Es wurde nichts gesendet." = "Apple did not grant access to the contact form. Your draft is preserved. Nothing was sent.";
+"Anmeldung für das Kontaktformular" = "Sign in for the contact form";
 "Das Apple-Konto oder Team im Formular stimmt nicht eindeutig mit der App überein. Prüfe deine Anmeldung." = "The form’s Apple Account or team could not be matched to the app. Check your sign-in.";
 "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut." = "Confirm the matching Apple Account in Blitz, then reopen the form.";
 "Versand läuft. Blitz wartet auf Apples Bestätigung …" = "Sending request. Waiting for Apple’s confirmation…";

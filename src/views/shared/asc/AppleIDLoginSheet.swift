@@ -153,8 +153,9 @@ struct ASCWebView: NSViewRepresentable {
         // A stalled cleanup callback must not hold the new login hostage. The
         // cleanup targets only the OLD store, so late completion cannot erase
         // cookies from the newly opened login. Native/CLI sessions are untouched.
-        let previous = ASCWebLoginStoreIdentity.rotate()
-        WKWebsiteDataStore(forIdentifier: previous).removeData(
+        let previous = ASCWebLoginStoreIdentity.websiteStore()
+        ASCWebLoginStoreIdentity.rotate()
+        previous.removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
             modifiedSince: .distantPast
         ) {}
@@ -162,7 +163,7 @@ struct ASCWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: ASCWebLoginStoreIdentity.current())
+        config.websiteDataStore = ASCWebLoginStoreIdentity.websiteStore()
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator

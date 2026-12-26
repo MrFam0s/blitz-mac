@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.101 (build 128)
+
+- Finish Apple's sign-in for a review inquiry inside the contact window. Recheck the account and build before displaying the filled draft. Stop if Apple repeats the challenge.
+
 ## 1.0.101 (build 127)
 
 - Keep the message editor open while confirming the Apple Account. A fresh preview checks the current submission before sending.

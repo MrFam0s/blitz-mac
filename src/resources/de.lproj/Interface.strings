@@ -13,7 +13,9 @@
 "Der angezeigte Text eröffnet eine neue Supportanfrage. Die App wird dadurch nicht erneut eingereicht." = "Der angezeigte Text eröffnet eine neue Supportanfrage. Die App wird dadurch nicht erneut eingereicht.";
 "Apple-Formular wird geladen und ausgefüllt …" = "Apple-Formular wird geladen und ausgefüllt …";
 "Formular ausgefüllt und geprüft. Die Anfrage ist noch nicht gesendet." = "Formular ausgefüllt und geprüft. Die Anfrage ist noch nicht gesendet.";
-"Apple verlangt für das Kontaktformular eine Anmeldung im Developer-Portal. Melde dich in Blitz an und prüfe die Anfrage erneut." = "Apple verlangt für das Kontaktformular eine Anmeldung im Developer-Portal. Melde dich in Blitz an und prüfe die Anfrage erneut.";
+"Melde dich für das Kontaktformular bei Apple an. Blitz prüft danach deinen Entwurf erneut." = "Melde dich für das Kontaktformular bei Apple an. Blitz prüft danach deinen Entwurf erneut.";
+"Apple hat das Kontaktformular nicht freigegeben. Dein Entwurf bleibt erhalten. Es wurde nichts gesendet." = "Apple hat das Kontaktformular nicht freigegeben. Dein Entwurf bleibt erhalten. Es wurde nichts gesendet.";
+"Anmeldung für das Kontaktformular" = "Anmeldung für das Kontaktformular";
 "Das Apple-Konto oder Team im Formular stimmt nicht eindeutig mit der App überein. Prüfe deine Anmeldung." = "Das Apple-Konto oder Team im Formular stimmt nicht eindeutig mit der App überein. Prüfe deine Anmeldung.";
 "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut." = "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut.";
 "Versand läuft. Blitz wartet auf Apples Bestätigung …" = "Versand läuft. Blitz wartet auf Apples Bestätigung …";

@@ -8,7 +8,11 @@ Für **„Apple zur App-Prüfung kontaktieren“** nutze `blitz-release`.
 Prüfe zuerst den aktuellen Stand. Eine reine Statusabfrage endet dort.
 Für neue Anfragen nutze `store_review_contact_prepare` und prüfe den Entwurf
 und frühere Versandversuche. Fülle das passende Apple-Formular über
-`store_review_contact_open` direkt in Blitz aus. Gib nur bei `ready: true`
+`store_review_contact_open` direkt in Blitz aus. Bei
+`complete_contact_sign_in_then_reopen` das Kontaktfenster offen lassen.
+Falls Apple eine Anmeldung verlangt, erfolgt sie dort. Starte dafür keine
+allgemeine ASC-Anmeldung. Prüfe danach denselben Entwurf erneut über
+`store_review_contact_open`. Gib nur bei `ready: true`
 und ausdrücklicher Freigabe den unveränderten Text mit `formId` und
 `confirm: true` einmal über `store_review_contact_send` frei. Prüfe bei
 Unklarheit `store_review_contact_receipt`. Melde den Eingang nur bei
