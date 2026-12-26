@@ -63,6 +63,48 @@ import Testing
     #expect(status.versionsByPlatform?["IOS"] == DashboardVersionInfo(version: "1.0", buildNumber: nil))
 }
 
+@Test func dashboardLocalComparisonRequiresAConfirmedDifference() throws {
+    let store = try #require(DashboardVersionInfo(version: "1.2", buildNumber: "007"))
+    let missing = DashboardVersionInfo(version: "1.2", buildNumber: nil)
+    #expect(DashboardVersionComparison(store: store, local: store) == nil)
+    #expect(DashboardVersionComparison(store: store, local: missing) == nil)
+    #expect(DashboardVersionComparison(store: missing, local: store) == nil)
+    #expect(DashboardVersionComparison(store: store, local: nil) == nil)
+    #expect(DashboardVersionComparison(store: nil, local: store) == nil)
+
+    let olderVersion = DashboardVersionInfo(version: "1.1", buildNumber: "007")
+    let versionOnly = try #require(DashboardVersionComparison(store: store, local: olderVersion))
+    #expect(versionOnly.versionChanged && !versionOnly.buildChanged)
+    let partial = try #require(DashboardVersionComparison(store: missing, local: olderVersion))
+    #expect(partial.versionChanged && !partial.buildChanged)
+    let buildOnly = try #require(DashboardVersionComparison(store: store, local: .init(version: "1.2", buildNumber: "008")))
+    #expect(!buildOnly.versionChanged && buildOnly.buildChanged)
+}
+
+@Test func dashboardLocalVersionsAreLabeledAndLeaveTheStoreStatusIntact() throws {
+    let store = try #require(DashboardVersionInfo(version: "1.2", buildNumber: "7"))
+    let local = try #require(DashboardVersionInfo(version: "1.3", buildNumber: "8"))
+    var status = ASCDashboardProjectStatus.empty
+    status.versionsByPlatform = ["IOS": store]
+    let row = DashboardAppRow(id: "example", bundleId: "example", name: "App", source: .asc,
+        ascAppId: "123", linkedProjectId: "p", status: status, iconURL: nil, platformCodes: ["IOS"])
+    let caption = try #require(row.dashboardCaptions(primary: .draft, localVersions: ["IOS": local]).first)
+    #expect(caption.statuses == [.draft])
+    #expect(caption.version == store)
+    #expect(caption.comparison?.versionChanged == true)
+    #expect(caption.comparison?.buildChanged == true)
+    for (language, label) in [("de", "Lokal"), ("en", "Local")] {
+        L10n.$overrideLanguage.withValue(language) {
+            #expect(caption.description.contains("App Store Connect · Version 1.2 · Build 7"))
+            #expect(caption.description.contains("\(label) · Version 1.3 · Build 8"))
+        }
+    }
+    #expect(row.dashboardCaptions(primary: .draft, localVersions: ["IOS": store]).first?.comparison == nil)
+    #expect(row.dashboardCaptions(primary: .draft, localVersions: ["MAC_OS": local]).first?.comparison == nil)
+    let stale = try #require(row.dashboardCaptions(primary: .unknown, localVersions: ["IOS": local]).first)
+    #expect(stale.version == nil && stale.comparison == nil)
+}
+
 @Test func dashboardVersionFollowsTheStatusInsteadOfTheNewestDraft() {
     func version(_ number: String, _ state: String, _ build: String?) -> ASCAppStoreVersion {
         ASCAppStoreVersion(id: number, attributes: .init(versionString: number + ".0", appStoreState: state,
@@ -97,7 +139,7 @@ import Testing
         buildSettings: .init(configuration: "Store"))
     let project = Project(id: "example", metadata: .init(name: "Example", type: .swift, releaseTargets: [target]), path: folder.path)
     let row = DashboardAppRow.localOnly(project: project, target: target)
-    let request = try #require(DashboardLocalVersionRequest(row: row, project: project, revision: 1))
+    let request = try #require(DashboardLocalVersionRequest.requests(for: row, projects: [project])["MAC_OS"])
     let json = """
     {"configurations":["Debug","Store"],"build-settings":{"PRODUCT_BUNDLE_IDENTIFIER":"org.example.App"},
      "targets":[
@@ -108,9 +150,12 @@ import Testing
     ]}
     """
     try Data(json.utf8).write(to: file)
-    let value = await DashboardLocalVersionRequest.resolve([request])[request]
+    let resolved = await DashboardLocalVersionRequest.resolve([request])
+    let value = try #require(resolved[request])
     #expect(value == DashboardVersionInfo(version: "1.10.2", buildNumber: "47"))
-    #expect(row.dashboardCaptions(primary: .localOnly, localVersion: value).first?.version == value)
+    let caption = try #require(row.dashboardCaptions(primary: .localOnly, localVersions: ["MAC_OS": value]).first)
+    #expect(caption.version == value)
+    #expect(caption.comparison == nil)
     try Data(json.replacingOccurrences(of: "\"47\"", with: "48").utf8).write(to: file)
     let numeric = await DashboardLocalVersionRequest.resolve([request])[request]
     #expect(numeric?.buildNumber == "48")

@@ -140,6 +140,7 @@
 "Nicht im App Store" = "Nicht im App Store";
 "Nicht installiert" = "Nicht installiert";
 "Nur für die manuelle Einrichtung der Blitz-App: {0} in {1} einfügen. Vorher vorhandene Projekt- oder Plugin-Konfigurationen prüfen, damit kein zweiter Eintrag entsteht. Blitz-Projekte können die Werkzeuge bereits bereitstellen." = "Nur für die manuelle Einrichtung der Blitz-App: {0} in {1} einfügen. Vorher vorhandene Projekt- oder Plugin-Konfigurationen prüfen, damit kein zweiter Eintrag entsteht. Blitz-Projekte können die Werkzeuge bereits bereitstellen.";
+"Lokal" = "Lokal";
 "Nur lokal" = "Nur lokal";
 "Oberflächensprache" = "Oberflächensprache";
 "Ohne frühere Sitzung startet eine neue Unterhaltung. Beim Öffnen wird kein Auftrag gesendet; mit /new beginnst du eine neue Unterhaltung." = "Ohne frühere Sitzung startet eine neue Unterhaltung. Beim Öffnen wird kein Auftrag gesendet; mit /new beginnst du eine neue Unterhaltung.";

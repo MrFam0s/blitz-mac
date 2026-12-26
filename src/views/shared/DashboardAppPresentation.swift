@@ -147,24 +147,93 @@ enum DashboardPlatformPresentation {
     }
 }
 
+private extension DashboardVersionInfo {
+    var title: String { L10n.tr("Version \(version) · Build \(buildNumber ?? "—")") }
+}
+
+struct DashboardVersionComparison {
+    let store: DashboardVersionInfo
+    let local: DashboardVersionInfo
+
+    var versionChanged: Bool { local.version != store.version }
+    var buildChanged: Bool {
+        // A missing relationship or an unresolved Xcode variable is not a mismatch.
+        guard let localBuild = local.buildNumber, let storeBuild = store.buildNumber else { return false }
+        return localBuild != storeBuild
+    }
+
+    init?(store: DashboardVersionInfo?, local: DashboardVersionInfo?) {
+        guard let store, let local else { return nil }
+        self.store = store
+        self.local = local
+        guard versionChanged || buildChanged else { return nil }
+    }
+}
+
+private struct DashboardVersionLabel: View {
+    let comparison: DashboardVersionComparison
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let store = comparison.store
+        let local = comparison.local
+        let asc = Text(verbatim: "ASC \(store.version) (\(store.buildNumber ?? "—"))")
+        let version = number(local.version, changed: comparison.versionChanged)
+        let build = number(local.buildNumber ?? "—", changed: comparison.buildChanged)
+        let project = Text("\(L10n.tr("Lokal")) \(version) (\(build))")
+        return ViewThatFits(in: .horizontal) {
+            Text("\(asc) · \(project)").fixedSize()
+            VStack(alignment: .leading, spacing: 2) {
+                asc
+                project
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+    }
+
+    private func number(_ value: String, changed: Bool) -> Text {
+        let text = Text(verbatim: value)
+        guard changed else { return text }
+        let ink = colorScheme == .dark ? Color(red: 0.66, green: 0.67, blue: 1) : .indigo
+        return text.fontWeight(.semibold).foregroundColor(contrast == .increased ? .primary : ink)
+    }
+}
+
 struct DashboardAppCaption {
     let platform: String
     let statuses: [DashboardAppStatus]
     let version: DashboardVersionInfo?
+    let comparison: DashboardVersionComparison?
 
-    var versionTitle: String? {
-        guard let version else { return nil }
-        return L10n.tr("Version \(version.version) · Build \(version.buildNumber ?? "—")")
+    init(platform: String, statuses: [DashboardAppStatus], version: DashboardVersionInfo?,
+         localVersion: DashboardVersionInfo? = nil) {
+        self.platform = platform
+        self.statuses = statuses
+        self.version = version
+        self.comparison = DashboardVersionComparison(store: version, local: localVersion)
     }
 
+    var versionTitle: String? { version?.title }
+
     var description: String {
-        ([platform] + statuses.map(\.title) + [versionTitle].compactMap { $0 }).joined(separator: " · ")
+        var parts = [platform] + statuses.map(\.title)
+        if let comparison {
+            parts.append("App Store Connect · \(comparison.store.title)")
+            parts.append(L10n.tr("Lokal") + " · " + comparison.local.title)
+        } else if let versionTitle {
+            parts.append(versionTitle)
+        }
+        return parts.joined(separator: " · ")
     }
 
     var stacked: some View {
         VStack(alignment: .leading, spacing: 2) {
             statusLine(platform)
-            if let versionTitle {
+            if let comparison {
+                DashboardVersionLabel(comparison: comparison)
+            } else if let versionTitle {
                 Text(verbatim: versionTitle).monospacedDigit().foregroundStyle(.secondary)
             }
         }
@@ -191,8 +260,10 @@ struct DashboardAppCaptions: View {
             // Choose one layout for the whole app so two platforms with
             // identical states never use different labels for that state.
             ViewThatFits(in: .horizontal) {
-                inline(abbreviated: false)
-                inline(abbreviated: true)
+                if captions.allSatisfy({ $0.comparison == nil }) {
+                    inline(abbreviated: false)
+                    inline(abbreviated: true)
+                }
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(captions, id: \.platform) { $0.stacked }
                 }
@@ -211,7 +282,7 @@ struct DashboardAppCaptions: View {
 }
 
 extension DashboardAppRow {
-    func dashboardCaptions(primary: DashboardAppStatus, localVersion: DashboardVersionInfo? = nil) -> [DashboardAppCaption] {
+    func dashboardCaptions(primary: DashboardAppStatus, localVersions: [String: DashboardVersionInfo] = [:]) -> [DashboardAppCaption] {
         let codes = DashboardPlatformPresentation.orderedCodes(platformCodes)
         let versions = primary == .unknown ? nil : status?.versionsByPlatform
         if codes.count > 1, let versions, let summaries = status?.platformSummaries {
@@ -226,12 +297,16 @@ extension DashboardAppRow {
                 default: state = .unknown
                 }
                 return DashboardAppCaption(platform: DashboardPlatformPresentation.name(code),
-                    statuses: dashboardStatuses(primary: state), version: versions[code])
+                    statuses: dashboardStatuses(primary: state), version: versions[code],
+                    localVersion: state == .unknown ? nil : localVersions[code])
             }
         }
-        let version = source == .localOnly ? localVersion : codes.first.flatMap { versions?[$0] }
+        let code = codes.first ?? "UNKNOWN"
+        let local = localVersions[code]
+        let version = source == .localOnly ? local : versions?[code]
         return [DashboardAppCaption(platform: DashboardPlatformPresentation.title(codes),
-            statuses: dashboardStatuses(primary: primary), version: version)]
+            statuses: dashboardStatuses(primary: primary), version: version,
+            localVersion: source == .asc && codes.count == 1 ? local : nil)]
     }
 
     func dashboardStatuses(primary: DashboardAppStatus) -> [DashboardAppStatus] {
