@@ -36,7 +36,7 @@
 "Kein Änderungsdatum bekannt" = "Kein Änderungsdatum bekannt";
 "Datum unbekannt" = "Datum unbekannt";
 "Geändert am {0}" = "Geändert am {0}";
-"Version vom {0}" = "Version vom {0}";
+"Neueste Version vom {0}" = "Neueste Version vom {0}";
 "API-Schlüssel" = "API-Schlüssel";
 "API-Schlüssel entfernen" = "API-Schlüssel entfernen";
 "ASC-Befehle automatisch erlauben" = "ASC-Befehle automatisch erlauben";

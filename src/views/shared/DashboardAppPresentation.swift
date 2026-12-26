@@ -101,8 +101,8 @@ extension DashboardAppStatus {
         }
     }
 
-    var markedTitle: Text {
-        let label = Text(verbatim: title).foregroundColor(.secondary)
+    func markedTitle(abbreviated: Bool) -> Text {
+        let label = Text(verbatim: abbreviated && self == .live ? "Live" : title).foregroundColor(.secondary)
         let marker = Text(Image(systemName: self == .localOnly ? "circle" : "circle.fill"))
             .foregroundColor(markerColor)
         return Text("\(label)\u{202F}\(marker)")
@@ -147,7 +147,93 @@ enum DashboardPlatformPresentation {
     }
 }
 
+struct DashboardAppCaption {
+    let platform: String
+    let statuses: [DashboardAppStatus]
+    let version: DashboardVersionInfo?
+
+    var versionTitle: String? {
+        guard let version else { return nil }
+        return L10n.tr("Version \(version.version) · Build \(version.buildNumber ?? "—")")
+    }
+
+    var description: String {
+        ([platform] + statuses.map(\.title) + [versionTitle].compactMap { $0 }).joined(separator: " · ")
+    }
+
+    var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            statusLine(platform)
+            if let versionTitle {
+                Text(verbatim: versionTitle).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    func inline(abbreviated: Bool) -> Text {
+        let numbers = version.map { " · \($0.version) (\($0.buildNumber ?? "—"))" } ?? ""
+        return statusLine(platform + numbers, abbreviated: abbreviated)
+    }
+
+    private func statusLine(_ prefix: String, abbreviated: Bool = false) -> Text {
+        statuses.reduce(Text(verbatim: prefix).foregroundColor(.secondary)) { text, status in
+            let separator = Text(verbatim: " · ").foregroundColor(.secondary)
+            return Text("\(text)\(separator)\(status.markedTitle(abbreviated: abbreviated))")
+        }
+    }
+}
+
+struct DashboardAppCaptions: View {
+    let captions: [DashboardAppCaption]
+
+    var body: some View {
+        if captions.count > 1 {
+            // Choose one layout for the whole app so two platforms with
+            // identical states never use different labels for that state.
+            ViewThatFits(in: .horizontal) {
+                inline(abbreviated: false)
+                inline(abbreviated: true)
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(captions, id: \.platform) { $0.stacked }
+                }
+            }
+        } else {
+            captions.first?.stacked
+        }
+    }
+
+    private func inline(abbreviated: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(captions, id: \.platform) { $0.inline(abbreviated: abbreviated) }
+        }
+        .fixedSize()
+    }
+}
+
 extension DashboardAppRow {
+    func dashboardCaptions(primary: DashboardAppStatus, localVersion: DashboardVersionInfo? = nil) -> [DashboardAppCaption] {
+        let codes = DashboardPlatformPresentation.orderedCodes(platformCodes)
+        let versions = primary == .unknown ? nil : status?.versionsByPlatform
+        if codes.count > 1, let versions, let summaries = status?.platformSummaries {
+            return codes.map { code in
+                let state: DashboardAppStatus
+                switch summaries[code] {
+                case "REJECTED": state = .rejected
+                case "IN_REVIEW": state = .pendingReview
+                case "LIVE_ON_STORE", "APPROVED": state = .live
+                case "UNAVAILABLE_ON_STORE": state = .unavailable
+                case "UNPUBLISHED": state = .draft
+                default: state = .unknown
+                }
+                return DashboardAppCaption(platform: DashboardPlatformPresentation.name(code),
+                    statuses: dashboardStatuses(primary: state), version: versions[code])
+            }
+        }
+        let version = source == .localOnly ? localVersion : codes.first.flatMap { versions?[$0] }
+        return [DashboardAppCaption(platform: DashboardPlatformPresentation.title(codes),
+            statuses: dashboardStatuses(primary: primary), version: version)]
+    }
+
     func dashboardStatuses(primary: DashboardAppStatus) -> [DashboardAppStatus] {
         // A version can be in review or rejected while its listing is off sale.
         if status?.isUnavailableOnStore == true && (primary == .pendingReview || primary == .rejected) {
@@ -156,9 +242,8 @@ extension DashboardAppRow {
         return [primary]
     }
 
-    func dashboardPlatformHelp(includeStatuses: Bool) -> String {
-        let title = DashboardPlatformPresentation.title(platformCodes)
-        var lines = [title]
+    func dashboardPlatformHelp(includeStatuses: Bool) -> String? {
+        var lines: [String] = []
         if source == .asc, let platformCodes, platformCodes.contains("MAC_OS"), platformCodes.contains("IOS") {
             lines.append(L10n.tr("Gemeinsamer App-Store-Eintrag für macOS und iOS"))
         } else if source == .localOnly {
@@ -169,7 +254,7 @@ extension DashboardAppRow {
                 "\(DashboardPlatformPresentation.name($0)): \(summaries[$0] ?? "")"
             }
         }
-        return lines.joined(separator: "\n")
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     var dashboardDateHelp: String {
@@ -196,7 +281,7 @@ struct DashboardDateCaption: View {
 
     private var caption: String {
         guard let date = row.sortDate else { return L10n.tr("Datum unbekannt") }
-        let dateText = date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(L10n.locale))
-        return row.lastChangedAt != nil ? L10n.tr("Geändert am \(dateText)") : L10n.tr("Version vom \(dateText)")
+        let dateText = date.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(L10n.locale))
+        return row.lastChangedAt != nil ? L10n.tr("Geändert am \(dateText)") : L10n.tr("Neueste Version vom \(dateText)")
     }
 }

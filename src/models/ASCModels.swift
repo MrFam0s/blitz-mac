@@ -202,6 +202,9 @@ struct ASCApp: Codable, Identifiable {
 struct ASCAppStoreVersion: Codable, Identifiable {
     let id: String
     let attributes: Attributes
+    // Resolved from the included build on dashboard pages only.
+    var attachedBuildNumber: String? = nil
+    private enum CodingKeys: String, CodingKey { case id, attributes }
 
     struct Attributes: Codable {
         let versionString: String

@@ -110,7 +110,7 @@ private struct DashboardTestFetcher: DashboardFetching {
         return [ASCApp(id: "1", attributes: .init(bundleId: "org.example.test", name: "Test", primaryLocale: nil,
                                                 vendorNumber: nil, contentRightsDeclaration: nil), relationships: nil)]
     }
-    func fetchAppStoreVersions(appId: String) async throws -> [ASCAppStoreVersion] {
+    func fetchDashboardVersions(appId: String) async throws -> [ASCAppStoreVersion] {
         if statusFailure { throw URLError(.timedOut) }
         return try JSONDecoder().decode([ASCAppStoreVersion].self, from: Data("""
         [{"id":"v1","attributes":{"versionString":"1.0","appStoreState":"\(versionState)","platform":"IOS"}}]
@@ -137,7 +137,7 @@ private actor DelayedDashboardFetcher: DashboardFetching {
         await withCheckedContinuation { responseWaiter = $0 }
         return try await DashboardTestFetcher().fetchAllApps(appStoreStateFilter: nil)
     }
-    func fetchAppStoreVersions(appId: String) async throws -> [ASCAppStoreVersion] { [] }
+    func fetchDashboardVersions(appId: String) async throws -> [ASCAppStoreVersion] { [] }
     func fetchStoreAvailability(appId: String) async throws -> ASCStoreAvailability { .unavailable }
     func fetchAppStoreIconURL(app: ASCApp, dimension: Int) async throws -> URL? { nil }
     func waitForRequest() async { if !requested { await withCheckedContinuation { requestWaiter = $0 } } }
@@ -267,8 +267,8 @@ private actor DelayedDashboardAvailabilityFetcher: DashboardFetching {
     func fetchAllApps(appStoreStateFilter: String?) async throws -> [ASCApp] {
         try await DashboardTestFetcher().fetchAllApps(appStoreStateFilter: appStoreStateFilter)
     }
-    func fetchAppStoreVersions(appId: String) async throws -> [ASCAppStoreVersion] {
-        try await DashboardTestFetcher().fetchAppStoreVersions(appId: appId)
+    func fetchDashboardVersions(appId: String) async throws -> [ASCAppStoreVersion] {
+        try await DashboardTestFetcher().fetchDashboardVersions(appId: appId)
     }
     func fetchStoreAvailability(appId: String) async throws -> ASCStoreAvailability {
         requested = true

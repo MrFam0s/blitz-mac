@@ -258,7 +258,7 @@ private struct OfflineIconDashboardFetcher: DashboardFetching {
     func fetchAllApps(appStoreStateFilter: String?) async throws -> [ASCApp] {
         throw URLError(.notConnectedToInternet)
     }
-    func fetchAppStoreVersions(appId: String) async throws -> [ASCAppStoreVersion] { [] }
+    func fetchDashboardVersions(appId: String) async throws -> [ASCAppStoreVersion] { [] }
     func fetchStoreAvailability(appId: String) async throws -> ASCStoreAvailability { .unavailable }
     func fetchAppStoreIconURL(app: ASCApp, dimension: Int) async throws -> URL? { nil }
 }

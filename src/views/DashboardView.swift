@@ -7,6 +7,7 @@ struct DashboardView: View {
     @State private var searchText = ""
     @State private var showsHiddenApps = false
     @State private var lastHiddenApp: DashboardAppRow?
+    @State private var localVersions: [DashboardLocalVersionRequest: DashboardVersionInfo] = [:]
     @State private var visibilityError: String?
     @AppStorage("dashboard.sortField") private var sortField = DashboardAppSortField.name
     @AppStorage("dashboard.sortDirection") private var sortDirection = DashboardAppSortDirection.ascending
@@ -167,9 +168,9 @@ struct DashboardView: View {
         return summary
     }
     private var hiddenAppCount: Int { appRows.filter { visibility.isHidden($0) }.count }
-    private var displayedRows: [DashboardAppRow] {
+    private func displayedRows(_ rows: [DashboardAppRow]) -> [DashboardAppRow] {
         DashboardAppOrdering.sorted(
-            appRows.filter { visibility.isHidden($0) == showsHiddenApps && $0.matches(searchText: searchText) },
+            rows.filter { visibility.isHidden($0) == showsHiddenApps && $0.matches(searchText: searchText) },
             by: sortField,
             direction: sortDirection,
             unavailableStatusBundleIDs: dashboardSummary.unavailableStatusBundleIDs
@@ -190,7 +191,11 @@ struct DashboardView: View {
     }
 
     private var myAppsContent: some View {
-        let sections = DashboardAppOrdering.platformSections(for: displayedRows)
+        let rows = appRows
+        let sections = DashboardAppOrdering.platformSections(for: displayedRows(rows))
+        // Wait for the first Store list before treating every project as local.
+        let localRequests = dashboardSummary.hasLoadedSummary || dashboardSummary.loadIssue != nil
+            ? rows.compactMap { localVersionRequest(for: $0) } : []
         return ScrollView {
             VStack(alignment: .leading, spacing: BlitzLayout.sectionSpacing) {
                 if showsHiddenApps {
@@ -278,6 +283,10 @@ struct DashboardView: View {
         .task(id: summaryHydrationKey) {
             await hydrateSummary()
         }
+        .task(id: localRequests) {
+            let values = await DashboardLocalVersionRequest.resolve(localRequests)
+            if !Task.isCancelled { localVersions = values }
+        }
     }
 
     private var entrySizeControl: some View {
@@ -348,6 +357,11 @@ struct DashboardView: View {
 
     // MARK: - App Card
 
+    private func localVersionRequest(for row: DashboardAppRow) -> DashboardLocalVersionRequest? {
+        guard row.source == .localOnly, let project = projects.first(where: { $0.id == row.linkedProjectId }) else { return nil }
+        return DashboardLocalVersionRequest(row: row, project: project, revision: dashboardSummary.iconRefreshRevision)
+    }
+
     @ViewBuilder
     private func appCard(row: DashboardAppRow) -> some View {
         let isSelected = row.projectLinks?.contains(where: {
@@ -356,19 +370,15 @@ struct DashboardView: View {
         let project = row.linkedProjectId.flatMap { id in projects.first(where: { $0.id == id }) }
 
         let status = DashboardAppOrdering.status(for: row, unavailableStatusBundleIDs: dashboardSummary.unavailableStatusBundleIDs)
-        let statuses = row.dashboardStatuses(primary: status)
-        let caption = statuses.map(\.title).joined(separator: " · ")
-        let platform = DashboardPlatformPresentation.title(row.platformCodes)
-        let metadata = statuses.reduce(Text(verbatim: platform).foregroundColor(.secondary)) { text, status in
-            let separator = Text(verbatim: " · ").foregroundColor(.secondary)
-            return Text("\(text)\(separator)\(status.markedTitle)")
-        }
-        let platformHelp = row.dashboardPlatformHelp(includeStatuses: status != .unknown)
-        let details = [platformHelp, caption, sortField == .modified ? row.dashboardDateHelp : nil]
+        let localVersion = localVersionRequest(for: row).flatMap { localVersions[$0] }
+        let captions = row.dashboardCaptions(primary: status, localVersion: localVersion)
+        let caption = captions.map(\.description).joined(separator: "\n")
+        let platformHelp = row.dashboardPlatformHelp(includeStatuses: status != .unknown && captions.count == 1)
+        let details = [caption, platformHelp, sortField == .modified ? row.dashboardDateHelp : nil]
             .compactMap { $0 }.joined(separator: "\n")
 
         Button { selectRow(row) } label: {
-            appCardContent(row: row, project: project, metadata: metadata)
+            appCardContent(row: row, project: project, captions: captions)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
                 .background(isSelected ? Color.accentColor.opacity(0.09) : Color.clear,
@@ -390,11 +400,11 @@ struct DashboardView: View {
             }
             visibilityAction(for: row)
         }
-        .help([row.name, row.bundleId, platformHelp, caption, row.dashboardDateHelp]
+        .help([row.name, row.bundleId, caption, platformHelp, row.dashboardDateHelp]
             .compactMap { $0 }.joined(separator: "\n"))
     }
 
-    private func appCardContent(row: DashboardAppRow, project: Project?, metadata: Text) -> some View {
+    private func appCardContent(row: DashboardAppRow, project: Project?, captions: [DashboardAppCaption]) -> some View {
         HStack(alignment: .center, spacing: 11) {
             Group {
                 if let project {
@@ -408,12 +418,12 @@ struct DashboardView: View {
             .frame(width: entrySize.icon, height: entrySize.icon)
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                     .font(.system(size: entrySize.nameSize * textScale, weight: .medium))
                     .lineLimit(2)
 
-                metadata
+                DashboardAppCaptions(captions: captions)
                     .font(.system(size: entrySize.captionSize * textScale))
 
                 if sortField == .modified {

@@ -36,7 +36,7 @@
 "Kein Änderungsdatum bekannt" = "No modification date available";
 "Datum unbekannt" = "Date unknown";
 "Geändert am {0}" = "Changed on {0}";
-"Version vom {0}" = "Version from {0}";
+"Neueste Version vom {0}" = "Latest version from {0}";
 "API-Schlüssel" = "API key";
 "API-Schlüssel entfernen" = "Remove API key";
 "ASC-Befehle automatisch erlauben" = "Automatically allow ASC commands";
