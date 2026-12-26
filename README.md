@@ -30,6 +30,9 @@ verification results and known limitations.
   explicit app/platform/build selection and resumable submission records.
 - Joint review of an app version and explicitly selected in-app purchases,
   subscriptions and subscription groups through that CLI/MCP workflow.
+- [Contact Apple App Review](docs/release-workflow.md#contact-apple-app-review)
+  from the review timeline, CLI or MCP. Prepare a status inquiry or expedited
+  request for Apple's form, or reply to a matching review conversation.
 - One pinned ASC implementation shared by the app and its CLI wrapper.
 
 ## Install and connect

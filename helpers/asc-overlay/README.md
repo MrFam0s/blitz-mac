@@ -11,6 +11,15 @@ questions in its typed responses, CLI, metadata commands and release validator.
 Blitz tests those fields against the pinned upstream implementation.
 Use the upstream Go 1.27.0 module with the pinned go1.27.5 toolchain.
 
+The `store.appReview` capability adds `store.appReview.threads` and
+`store.appReview.reply`. Both reuse the pinned web client's cached session.
+The caller supplies the version and submission selected through ASC. The
+adapter checks the web app, provider, conversation links, message revision
+and absence of an Apple draft. It creates a new text draft only for a
+confirmed reply, verifies the draft before sending once, then checks the
+returned message against the thread. No operation creates a support case.
+Run `bash scripts/test-asc-helper.sh` for the isolated transport and CLI tests.
+
 This adapter originates from the former Blitz ASC fork, commit
 `c17dc0836359dc272ad4df9521dc4b642e1dd13f` at
 https://github.com/pythonlearner1025/App-Store-Connect-CLI. Its MIT license is

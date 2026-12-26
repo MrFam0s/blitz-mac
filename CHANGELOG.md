@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.100 (build 125)
+
+- Contact Apple from the review timeline. Prepare a status inquiry or an expedited request with the verified submission details, then finish it in Apple's form. Edit German or English drafts manually or use optional on-device writing assistance.
+- Read and reply to an existing App Review conversation for unresolved issues. Blitz checks for a changed target, new messages and existing drafts before sending. It records delivery separately from the release and checks for a reply after an interrupted request.
+- The same workflow is available through `blitz-neo review`, three MCP tools and the bundled `blitz-release` skill.
+
 ## 1.0.99 (build 124)
 
 - The dashboard compares the displayed App Store Connect version and build with the linked Xcode app target for each platform. It highlights only confirmed differences and refreshes the local numbers when you return to Blitz Neo.

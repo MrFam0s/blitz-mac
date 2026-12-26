@@ -38,6 +38,7 @@ struct SettingsView: View {
         (.ascPreviewMutation, L10n.tr("Vorschauvideos und Poster ändern")),
         (.ascAvailabilityMutation, L10n.tr("Vertriebsländer ändern")),
         (.ascIAPSaleMutation, L10n.tr("Verkauf einzelner In-App-Käufe ändern")),
+        (.ascReviewReply, L10n.tr("Auf Nachrichten der App-Prüfung antworten")),
         (.ascCustomerReviewMutation, L10n.tr("Rezensionen öffentlich beantworten")),
         (.ascSubmitMutation, L10n.tr("Zur App-Prüfung einreichen")),
         (.buildPipeline, L10n.tr("Builds ausführen")),

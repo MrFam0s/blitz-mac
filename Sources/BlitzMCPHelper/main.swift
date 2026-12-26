@@ -27,6 +27,10 @@ struct BlitzMCPHelper {
         )
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
+            if arguments == ["review", "--help"] {
+                print(BlitzReleaseCLI.reviewHelp)
+                return
+            }
             if arguments == ["iap", "--help"] {
                 print(BlitzReleaseCLI.iapHelp)
                 return

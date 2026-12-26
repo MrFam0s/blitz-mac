@@ -228,6 +228,22 @@ actor ASCDaemonClient {
         return result.published
     }
 
+    func reviewThreads(_ parameters: [String: String]) async throws -> ReviewInbox {
+        try await send(method: "store.appReview.threads", params: parameters,
+                       on: ensureProcessRunning(), responseTimeoutSeconds: 135)
+    }
+
+    func reviewReply(_ parameters: [String: String], reply: ReviewReply) async throws -> ReviewDelivery {
+        var params: [String: Any] = parameters
+        params["confirm"] = true
+        params["threadId"] = reply.threadId
+        params["providerId"] = reply.providerId
+        params["revision"] = reply.revision
+        params["responseBody"] = reply.responseBody
+        return try await send(method: "store.appReview.reply", params: params,
+                              on: ensureProcessRunning(), responseTimeoutSeconds: 135)
+    }
+
     func chinaForms(writing: Bool, params: [String: Any]) async throws -> Data {
         let result: [String: AnyCodable] = try await send(
             method: writing ? "store.chinaForms.set" : "store.chinaForms.get", params: params,
@@ -670,3 +686,5 @@ actor ASCDaemonClient {
         return "\(prefix)...\(suffix)"
     }
 }
+
+extension ASCDaemonClient: ReviewMessenger {}

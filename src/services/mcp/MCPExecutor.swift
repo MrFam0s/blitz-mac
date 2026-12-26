@@ -103,7 +103,7 @@ actor MCPExecutor {
     private var targetLease: UUID?
     private static let gateableCategories: [ApprovalRequest.ToolCategory] = [
         .ascFormMutation, .ascScreenshotMutation, .ascSubmitMutation,
-        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascIAPSaleMutation, .ascCustomerReviewMutation,
+        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascIAPSaleMutation, .ascCustomerReviewMutation, .ascReviewReply,
         .buildPipeline, .projectMutation, .settingsMutation, .simulatorControl,
     ]
 
@@ -237,6 +237,12 @@ actor MCPExecutor {
             description = name == "store_iap_pause"
                 ? L10n.tr("Verkauf von „\(product)“ (\(purchase)) in allen Ländern und auf allen Plattformen dieser App pausieren?")
                 : L10n.tr("Verkauf von „\(product)“ (\(purchase)) in den gesicherten Ländern auf allen Plattformen dieser App fortsetzen?")
+        } else if category == .ascReviewReply {
+            let target = arguments["target"] as? [String: String]
+            let scope = target.map { [$0["bundleId"], $0["platform"], $0["versionId"]].compactMap { $0 }.joined(separator: " · ") }
+                ?? arguments["operationId"] as? String ?? ""
+            let thread = arguments["threadId"] as? String ?? ""
+            description = L10n.tr("Diese Antwort an Apple senden? \(scope) · \(thread)")
         } else if category == .ascCustomerReviewMutation, let target = arguments["target"] as? [String: String],
            let bundle = target["bundleId"], let platform = target["platform"], let reviewId = arguments["reviewId"] as? String {
             if arguments["expectedResponseRevision"] != nil {
@@ -365,7 +371,7 @@ actor MCPExecutor {
 
             let checkbox = NSButton(checkboxWithTitle: L10n.tr("Alle Blitz-Neo-Aktionen künftig automatisch erlauben"), target: nil, action: nil)
             checkbox.state = .off
-            if request.category == .ascCustomerReviewMutation, let body = request.parameters["responseBody"] {
+            if [.ascCustomerReviewMutation, .ascReviewReply].contains(request.category), let body = request.parameters["responseBody"] {
                 let scroll = NSTextView.scrollableTextView()
                 let text = scroll.documentView as? NSTextView
                 text?.isEditable = false

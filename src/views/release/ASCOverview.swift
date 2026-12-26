@@ -503,7 +503,7 @@ struct ASCOverview: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
-        ASCReviewProgressView(progress: ASCReviewProgress(asc: asc, version: asc.selectedVersion))
+        ASCReviewProgressView(progress: ASCReviewProgress(asc: asc, version: asc.selectedVersion), contactManager: asc)
 
         if let rejectionCardVersion {
             RejectionCardView(asc: asc, version: rejectionCardVersion) { EmptyView() }

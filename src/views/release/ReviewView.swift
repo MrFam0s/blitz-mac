@@ -111,7 +111,7 @@ struct ReviewView: View {
                     .background(.background.secondary)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
 
-                    ASCReviewProgressView(progress: ASCReviewProgress(asc: asc, version: version))
+                    ASCReviewProgressView(progress: ASCReviewProgress(asc: asc, version: version), contactManager: asc)
 
                     // Rejection detail — shown when rejected, or when cached feedback persists after re-submission
                     if let rejectionCardVersion,

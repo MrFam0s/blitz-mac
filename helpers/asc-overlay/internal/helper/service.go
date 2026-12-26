@@ -71,7 +71,7 @@ func (s *Service) Handle(ctx context.Context, request Request) Response {
 		return Response{
 			ID: request.ID,
 			Result: PingResult{
-				Capabilities:    []string{"release.chinaCompliance", "store.chinaForms", "store.privacyPublication", "web.session.check"},
+				Capabilities:    []string{"release.chinaCompliance", "store.chinaForms", "store.privacyPublication", "web.session.check", "store.appReview"},
 				ProtocolVersion: ProtocolVersion,
 				Version:         s.version,
 				SessionOpen:     s.hasSession(),
@@ -126,6 +126,22 @@ func (s *Service) Handle(ctx context.Context, request Request) Response {
 			return newErrorResponse(request.ID, CodeInvalidRequest, "invalid privacy publication target", nil)
 		}
 		result := storePrivacyPublication(ctx, p.AppID, p.BundleID)
+		return Response{ID: request.ID, Result: result}
+	case "store.appReview.threads", "store.appReview.reply":
+		var params reviewContactParams
+		if decodeParams(request.Params, &params) != nil {
+			return newErrorResponse(request.ID, CodeInvalidRequest, "invalid App Review request", nil)
+		}
+		writing := request.Method == "store.appReview.reply"
+		result, err := storeReviewContact(ctx, params, writing)
+		// The helper reports transport errors after the first write as a receipt.
+		// An error here means no draft or message request was attempted.
+		if err != nil && writing {
+			return Response{ID: request.ID, Result: reviewContactResult{Outcome: "blocked"}}
+		}
+		if err != nil {
+			return newErrorResponse(request.ID, CodeInternalError, err.Error(), nil)
+		}
 		return Response{ID: request.ID, Result: result}
 	case "store.chinaForms.get", "store.chinaForms.set":
 		var params chinaFormParams
