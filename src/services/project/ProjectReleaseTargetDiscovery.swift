@@ -42,7 +42,7 @@ enum ProjectReleaseTargetDiscovery {
         return Set((value as? String ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
     }
 
-    private static func platforms(_ settings: [String: Any]) -> [ProjectPlatform] {
+    static func platforms(_ settings: [String: Any]) -> [ProjectPlatform] {
         let supported = words(settings["SUPPORTED_PLATFORMS"])
         var result: [ProjectPlatform] = []
         if !supported.isEmpty {

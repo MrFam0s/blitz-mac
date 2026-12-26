@@ -139,7 +139,12 @@ private struct DashboardAppObservation: Codable {
             latestVersionCreatedAt = versions.compactMap(\.parsedCreatedDate).max()
         }
         if let status {
-            if let previous = self.status, previous != status { changed = true }
+            if var previous = self.status {
+                // Older caches have no build baseline. Filling it for the first
+                // time must not move every app to the top of the date sort.
+                if previous.versionsByPlatform == nil { previous.versionsByPlatform = status.versionsByPlatform }
+                if previous != status { changed = true }
+            }
             self.status = status
         }
         // A missing baseline or a failed read is not a change. Keep successful
@@ -361,9 +366,8 @@ final class DashboardSummaryStore {
                     var versionEvidence: [DashboardVersionEvidence]?
 
                     do {
-                        let versions = try await service.fetchAppStoreVersions(appId: next.id)
+                        let versions = try await service.fetchDashboardVersions(appId: next.id)
                         versionEvidence = DashboardVersionEvidence.capture(versions)
-                        let versionStatus = ASCDashboardProjectStatus(versions: versions)
                         let hasPublishedVersion = versions.contains {
                             ASCReleaseStatus.publishedStates.contains(ASCReleaseStatus.normalize($0.attributes.effectiveState))
                         }
@@ -372,7 +376,7 @@ final class DashboardSummaryStore {
                             let availability = try await service.fetchStoreAvailability(appId: next.id)
                             status = ASCDashboardProjectStatus(versions: versions, availability: availability)
                         } else {
-                            status = versionStatus
+                            status = ASCDashboardProjectStatus(versions: versions)
                         }
                     } catch {
                         status = nil

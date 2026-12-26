@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.99 (build 123)
+
+- The dashboard shows the version and attached build for each platform's displayed App Store status. Shared iOS and macOS listings show both platforms separately. Local projects use the matching Xcode application target when its settings are unambiguous.
+- MCP discovery works while Blitz Neo is closed. The first tool call launches the app as needed. Dedicated project simulators are named and verified in Device Hub.
+- Blitz Neo and the bundled CLI now share ASC 7.21.3.
+
 ## 1.0.98 (build 122)
 
 - Downsample project and App Store Connect icons to the actual display resolution so fine lines stay smooth at small sizes.

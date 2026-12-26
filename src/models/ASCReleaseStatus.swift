@@ -1,11 +1,24 @@
 import Foundation
 
+struct DashboardVersionInfo: Codable, Equatable, Sendable {
+    let version: String
+    let buildNumber: String?
+
+    init?(version: String?, buildNumber: String?) {
+        guard let version = version?.trimmingCharacters(in: .whitespacesAndNewlines), !version.isEmpty else { return nil }
+        self.version = version
+        let build = buildNumber?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.buildNumber = build.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
 struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
     let isLiveOnStore: Bool
     let isPendingReview: Bool
     let isRejected: Bool
     let storeAvailability: ASCStoreAvailability?
     var platformSummaries: [String: String]? = nil
+    var versionsByPlatform: [String: DashboardVersionInfo]? = nil
 
     /// Cache only language-independent codes. Older snapshots stored these
     /// system-owned labels in German or English; translate them at display time
@@ -42,14 +55,13 @@ struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
     init(versions: [ASCAppStoreVersion], availability: ASCStoreAvailability? = nil) {
         storeAvailability = availability
         // A newer release on one platform must not hide another platform's review.
-        let platforms = Set(versions.map { ASCReleaseStatus.normalize($0.attributes.platform) })
+        let platforms = Dictionary(grouping: versions) { version in
+            let code = ASCReleaseStatus.normalize(version.attributes.platform)
+            return code.isEmpty ? "UNKNOWN" : code
+        }
         if platforms.count > 1 {
-            let byPlatform = Dictionary(uniqueKeysWithValues: platforms.map { platform in
-                (platform, ASCDashboardProjectStatus(
-                    versions: versions.filter { ASCReleaseStatus.normalize($0.attributes.platform) == platform },
-                    availability: availability
-                ))
-            })
+            let byPlatform = platforms.mapValues { ASCDashboardProjectStatus(versions: $0, availability: availability) }
+            versionsByPlatform = byPlatform.compactMapValues { $0.versionsByPlatform?.values.first }
             platformSummaries = byPlatform.mapValues { status in
                 if status.isRejected { return "REJECTED" }
                 if status.isPendingReview { return "IN_REVIEW" }
@@ -71,32 +83,25 @@ struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
                 ASCReleaseStatus.normalize($0.attributes.effectiveState)
             )
         }
-        let actionableIndex = sortedVersions.firstIndex { version in
+        let actionable = sortedVersions.prefix(publishedIndex ?? sortedVersions.count).first { version in
             let state = ASCReleaseStatus.normalize(version.attributes.effectiveState)
             return ASCReleaseStatus.pendingReviewStates.contains(state)
                 || ASCReleaseStatus.rejectedStates.contains(state)
         }
 
-        let hasLiveVersion = publishedIndex.map {
-            ASCReleaseStatus.isLive(sortedVersions[$0].attributes.effectiveState)
-        } ?? false
-        isLiveOnStore = hasLiveVersion && availability != .unavailable
+        let published = publishedIndex.map { sortedVersions[$0] }
+        isLiveOnStore = ASCReleaseStatus.isLive(published?.attributes.effectiveState) && availability != .unavailable
+        let actionableState = ASCReleaseStatus.normalize(actionable?.attributes.effectiveState)
+        isPendingReview = ASCReleaseStatus.pendingReviewStates.contains(actionableState)
+        isRejected = ASCReleaseStatus.rejectedStates.contains(actionableState)
 
-        guard let actionableIndex else {
-            isPendingReview = false
-            isRejected = false
-            return
+        // Use the very version behind the visible status. An unsubmitted
+        // draft must never supply the numbers for a live or removed version.
+        versionsByPlatform = [:]
+        if let platform = platforms.keys.first, let selected = actionable ?? published ?? sortedVersions.first {
+            versionsByPlatform?[platform] = DashboardVersionInfo(
+                version: selected.attributes.versionString, buildNumber: selected.attachedBuildNumber)
         }
-
-        let actionableState = ASCReleaseStatus.normalize(
-            sortedVersions[actionableIndex].attributes.effectiveState
-        )
-        let actionableStateIsCurrent = publishedIndex == nil || actionableIndex < publishedIndex!
-
-        isPendingReview = actionableStateIsCurrent
-            && ASCReleaseStatus.pendingReviewStates.contains(actionableState)
-        isRejected = actionableStateIsCurrent
-            && ASCReleaseStatus.rejectedStates.contains(actionableState)
     }
 }
 

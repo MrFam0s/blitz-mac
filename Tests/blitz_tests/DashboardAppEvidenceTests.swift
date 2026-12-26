@@ -157,6 +157,39 @@ import Testing
     #expect(store.appRows.first?.latestVersionCreatedAt != nil)
 }
 
+@MainActor
+@Test func dashboardCacheUpgradeAndBuildReassignmentPreserveChangeDates() async throws {
+    let file = evidenceCacheURL()
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    var now = Date(timeIntervalSince1970: 2_000_000_000)
+    let store = DashboardSummaryStore(cacheURL: file, accountKeyOverride: "account", now: { now })
+    var fetcher = EvidenceDashboardFetcher()
+    fetcher.versions[0].attachedBuildNumber = "45"
+    await store.refresh(for: "account", accountKey: "account", service: fetcher, projects: [])
+    let cached = DashboardSummaryStore(cacheURL: file, accountKeyOverride: "account")
+    #expect(cached.rows(linking: []).first?.status?.versionsByPlatform?["IOS"]?.buildNumber == "45")
+
+    // Simulate a cache created before version/build numbers were stored.
+    var snapshot = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    var observations = try #require(snapshot["observations"] as? [String: [String: Any]])
+    var status = try #require(observations["app"]?["status"] as? [String: Any])
+    status.removeValue(forKey: "versionsByPlatform")
+    observations["app"]?["status"] = status
+    snapshot["observations"] = observations
+    try JSONSerialization.data(withJSONObject: snapshot).write(to: file)
+    let restored = DashboardSummaryStore(cacheURL: file, accountKeyOverride: "account", now: { now })
+    await restored.refresh(for: "account", accountKey: "account", service: fetcher, projects: [], force: true)
+    #expect(restored.appRows.first?.lastChangedAt == nil)
+    now = now.addingTimeInterval(60)
+    fetcher.versions[0].attachedBuildNumber = "47"
+    await restored.refresh(for: "account", accountKey: "account", service: fetcher, projects: [], force: true)
+    #expect(restored.appRows.first?.status?.versionsByPlatform?["IOS"]?.buildNumber == "47")
+    #expect(restored.appRows.first?.lastChangedAt == now)
+    fetcher.versions[0].attachedBuildNumber = nil
+    await restored.refresh(for: "account", accountKey: "account", service: fetcher, projects: [], force: true)
+    #expect(restored.appRows.first?.status?.versionsByPlatform?["IOS"]?.buildNumber == nil)
+}
+
 private func evidenceCacheURL() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("dashboard.json")
 }
@@ -186,7 +219,7 @@ private struct EvidenceDashboardFetcher: DashboardFetching {
         ASCApp(id: id, attributes: .init(bundleId: bundleID, name: name, primaryLocale: nil,
                vendorNumber: nil, contentRightsDeclaration: nil), relationships: nil)
     }
-    func fetchAppStoreVersions(appId: String) async throws -> [ASCAppStoreVersion] {
+    func fetchDashboardVersions(appId: String) async throws -> [ASCAppStoreVersion] {
         if versionsFailure { throw URLError(.timedOut) }
         return appId == "mac-app" ? [evidenceVersion("mac", platform: "MAC_OS")] : versions
     }

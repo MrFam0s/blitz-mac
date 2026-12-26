@@ -13,6 +13,7 @@ enum XcodeProjectDiscovery {
         let configuration: String
         let settings: [String: Any]
         let hasUnresolvedBaseConfiguration: Bool
+        let hasTargetBaseConfiguration: Bool
 
         var concreteBundleIdentifier: String? {
             guard !hasUnresolvedBaseConfiguration,
@@ -148,7 +149,8 @@ enum XcodeProjectDiscovery {
                 result.append(ApplicationConfiguration(projectURL: projectURL, targetID: targetID, name: name,
                     configurationID: configID, configuration: configName,
                     settings: projectSettings.merging(targetSettings) { _, target in target },
-                    hasUnresolvedBaseConfiguration: unresolved))
+                    hasUnresolvedBaseConfiguration: unresolved,
+                    hasTargetBaseConfiguration: config["baseConfigurationReference"] != nil))
             }
         }
         return result
@@ -177,7 +179,8 @@ enum XcodeProjectDiscovery {
                 result.append(ApplicationConfiguration(projectURL: projectURL, targetID: targetID, name: name,
                     configurationID: configuration, configuration: configuration,
                     settings: projectSettings.merging(targetSettings) { _, target in target },
-                    hasUnresolvedBaseConfiguration: unresolved))
+                    hasUnresolvedBaseConfiguration: unresolved,
+                    hasTargetBaseConfiguration: hasExternalConfiguration(target)))
             }
         }
         return result
