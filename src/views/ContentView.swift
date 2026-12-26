@@ -50,13 +50,6 @@ struct ContentView: View {
         return 360
     }
 
-    private var appleIDLoginBinding: Binding<Bool> {
-        Binding(
-            get: { appState.ascManager.showAppleIDLogin },
-            set: { appState.ascManager.showAppleIDLogin = $0 }
-        )
-    }
-
     private var versionDraftBinding: Binding<Bool> {
         Binding(
             get: { appState.ascManager.showVersionDraftSheet },
@@ -279,14 +272,7 @@ struct ContentView: View {
         .sheet(isPresented: releaseAutomationBinding) {
             ReleaseAutomationSheet(appState: appState)
         }
-        .sheet(isPresented: appleIDLoginBinding, onDismiss: {
-            appState.ascManager.cancelPendingWebAuth()
-        }) {
-            AppleIDLoginSheet(requireDeveloperPortal: appState.ascManager.webAuthRequiresDeveloperPortal) { session in
-                appState.ascManager.setIrisSession(session)
-                Task { await appState.ascManager.fetchRejectionFeedback(force: true) }
-            }
-        }
+        .appleIDLoginSheet(for: appState.ascManager)
         .approvalAlert(appState: appState)
     }
 

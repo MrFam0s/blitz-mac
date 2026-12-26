@@ -100,6 +100,7 @@ final class ASCManager {
     var isLoadingIrisFeedback = false
     var irisFeedbackError: String?
     var showAppleIDLogin = false
+    var webAuthPresenterID: UUID?
     var webAuthRequiresDeveloperPortal = false
     var webSessionAccount: String?
     var webSessionLastCheckedAt: Date?

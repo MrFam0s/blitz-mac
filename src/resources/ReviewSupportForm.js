@@ -34,7 +34,9 @@ if (action === "receipt") {
     return evidence() || {state: "unknown"};
 }
 if (location.href !== request.url || !["fill","check","send"].includes(action)) return {state: "blocked"};
-if (all("input[type=password]").length) return {state: "login"};
+if (all("input[type=password]").length ||
+    all("iframe", main).some(frame => /^https:\/\/(idmsa|account)\.apple\.com\//i.test(frame.src)))
+    return {state: "login"};
 if (evidence()) return {state: "blocked"};
 const fields = all("input,textarea,select", main).filter(el => !["hidden","button","submit","reset"].includes(el.type));
 const labels = el => {

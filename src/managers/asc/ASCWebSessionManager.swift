@@ -130,9 +130,20 @@ extension ASCManager {
         }
     }
 
-    /// The explicit settings button always presents Apple's login and allows an account switch.
-    func openWebAuth(requireDeveloperPortal: Bool = false) {
+    // A login belongs to one sheet. A late dismissal from another window
+    // must not cancel a newer login or dismiss the editor underneath it.
+    func presentsWebAuth(in presenterID: UUID?) -> Bool {
+        showAppleIDLogin && webAuthPresenterID == presenterID
+    }
+
+    func dismissWebAuth(in presenterID: UUID?) {
+        guard presentsWebAuth(in: presenterID) else { return }
+        cancelPendingWebAuth()
+    }
+
+    func openWebAuth(requireDeveloperPortal: Bool = false, presenterID: UUID? = nil) {
         guard !showAppleIDLogin else { return }
+        webAuthPresenterID = presenterID
         webAuthRevision = UUID()
         webAuthDialogTarget = ASCTabReadTarget(self)
         webAuthRequiresDeveloperPortal = requireDeveloperPortal
@@ -179,6 +190,7 @@ extension ASCManager {
     func cancelPendingWebAuth() {
         webAuthRevision = UUID()
         showAppleIDLogin = false
+        webAuthPresenterID = nil
         webAuthDialogTarget = nil
         webAuthRequiresDeveloperPortal = false
         pendingWebAuthRequest = nil
@@ -193,6 +205,8 @@ extension ASCManager {
         }
         defer {
             showAppleIDLogin = false
+            webAuthPresenterID = nil
+            webAuthRequiresDeveloperPortal = false
             webAuthDialogTarget = nil
             pendingWebAuthContinuation = nil
         }

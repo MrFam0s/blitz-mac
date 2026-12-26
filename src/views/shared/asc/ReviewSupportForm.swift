@@ -101,7 +101,12 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
             let result = try await (preview == nil ? web.load() : web.fill())
             switch result {
             case .ready: phase = .ready
-            case .login, .account: phase = .needsLogin
+            case .login:
+                note = L10n.tr("Apple verlangt für das Kontaktformular eine Anmeldung im Developer-Portal. Melde dich in Blitz an und prüfe die Anfrage erneut.")
+                phase = .needsLogin
+            case .account:
+                note = L10n.tr("Das Apple-Konto oder Team im Formular stimmt nicht eindeutig mit der App überein. Prüfe deine Anmeldung.")
+                phase = .needsLogin
             default: phase = .blocked
             }
         } catch {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.101 (build 127)
+
+- Keep the message editor open while confirming the Apple Account. A fresh preview checks the current submission before sending.
+
 ## 1.0.101 (build 126)
 
 - Prepare and check new App Review requests in Blitz using Apple's topic-specific contact forms. Open Safari only on request.
