@@ -1,4 +1,26 @@
 // Blitz Neo interface translations. {n} tokens are interpolated values.
+"Neue Supportanfrage an Apple senden? {0} · {1}" = "Neue Supportanfrage an Apple senden? {0} · {1}";
+"Neue Supportanfragen an Apple senden" = "Neue Supportanfragen an Apple senden";
+"Anfrage prüfen …" = "Anfrage prüfen …";
+"Apple hat den Eingang der Anfrage bestätigt." = "Apple hat den Eingang der Anfrage bestätigt.";
+"Versand ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Bitte nicht erneut senden." = "Versand ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Bitte nicht erneut senden.";
+"Blitz füllt das Apple-Formular aus. Du prüfst den Text und entscheidest über den Versand." = "Blitz füllt das Apple-Formular aus. Du prüfst den Text und entscheidest über den Versand.";
+"Text kopiert. Schließe die Anfrage in Safari ab. Blitz kann den Versand dort nicht prüfen." = "Text kopiert. Schließe die Anfrage in Safari ab. Blitz kann den Versand dort nicht prüfen.";
+"Kopieren und in Safari öffnen" = "Kopieren und in Safari öffnen";
+"Anfrage senden …" = "Anfrage senden …";
+"Anfrage an Apple senden?" = "Anfrage an Apple senden?";
+"Anfrage senden" = "Anfrage senden";
+"Der angezeigte Text eröffnet eine neue Supportanfrage. Die App wird dadurch nicht erneut eingereicht." = "Der angezeigte Text eröffnet eine neue Supportanfrage. Die App wird dadurch nicht erneut eingereicht.";
+"Apple-Formular wird geladen und ausgefüllt …" = "Apple-Formular wird geladen und ausgefüllt …";
+"Formular ausgefüllt und geprüft. Die Anfrage ist noch nicht gesendet." = "Formular ausgefüllt und geprüft. Die Anfrage ist noch nicht gesendet.";
+"Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut." = "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut.";
+"Versand läuft. Blitz wartet auf Apples Bestätigung …" = "Versand läuft. Blitz wartet auf Apples Bestätigung …";
+"Apple hat den Eingang bestätigt. Fallnummer {0}" = "Apple hat den Eingang bestätigt. Fallnummer {0}";
+"Blitz konnte das Apple-Formular nicht eindeutig prüfen. Es wurde nichts gesendet." = "Blitz konnte das Apple-Formular nicht eindeutig prüfen. Es wurde nichts gesendet.";
+"Nachricht anzeigen" = "Nachricht anzeigen";
+"Apple-Formular anzeigen" = "Apple-Formular anzeigen";
+"Apple hat eine frühere Anfrage zu diesem Thema bestätigt. Dieser Entwurf wurde nicht gesendet." = "Apple hat eine frühere Anfrage zu diesem Thema bestätigt. Dieser Entwurf wurde nicht gesendet.";
+"Der Versand einer früheren Anfrage ist ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Dieser Entwurf wurde nicht gesendet." = "Der Versand einer früheren Anfrage ist ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Dieser Entwurf wurde nicht gesendet.";
 "Apple-Account" = "Apple-Account";
 "Kein Konto hinterlegt" = "Kein Konto hinterlegt";
 "Letzte Prüfung" = "Letzte Prüfung";
@@ -257,7 +279,6 @@
 "Nur bei echter Dringlichkeit. Nenne zum Beispiel einen kritischen Fehler oder einen konkreten Termin." = "Nur bei echter Dringlichkeit. Nenne zum Beispiel einen kritischen Fehler oder einen konkreten Termin.";
 "Grund und Auswirkungen" = "Grund und Auswirkungen";
 "Entwurf mit Begründung erstellen" = "Entwurf mit Begründung erstellen";
-"Kopieren und Formular öffnen" = "Kopieren und Formular öffnen";
 "Apple antworten …" = "Apple antworten …";
 "Antwort an Apple senden?" = "Antwort an Apple senden?";
 "Antwort senden" = "Antwort senden";
@@ -273,10 +294,7 @@
 "KI nicht verfügbar. Dein Entwurf bleibt erhalten." = "KI nicht verfügbar. Dein Entwurf bleibt erhalten.";
 "Lokal überarbeitet. Prüfe Fakten und Kennungen vor dem Senden." = "Lokal überarbeitet. Prüfe Fakten und Kennungen vor dem Senden.";
 "Die Antwort geht direkt an Apple. Für eine separate Anfrage nutze das Formular." = "Die Antwort geht direkt an Apple. Für eine separate Anfrage nutze das Formular.";
-"Füge den kopierten Text in Apples Formular ein und sende die Anfrage dort ab." = "Füge den kopierten Text in Apples Formular ein und sende die Anfrage dort ab.";
 "Apple kontaktieren" = "Apple kontaktieren";
-"Formular geöffnet. Die Anfrage wurde noch nicht gesendet." = "Formular geöffnet. Die Anfrage wurde noch nicht gesendet.";
-"Text kopiert. Öffne das Apple-Kontaktformular im Browser." = "Text kopiert. Öffne das Apple-Kontaktformular im Browser.";
 "Gesendet und im Verlauf bei Apple bestätigt." = "Gesendet und im Verlauf bei Apple bestätigt.";
 "Gesendet. Die Bestätigung im Verlauf steht aus. Bitte nicht erneut senden." = "Gesendet. Die Bestätigung im Verlauf steht aus. Bitte nicht erneut senden.";
 "Versand ungeklärt. Prüfe den Verlauf in App Store Connect. Bitte nicht erneut senden." = "Versand ungeklärt. Prüfe den Verlauf in App Store Connect. Bitte nicht erneut senden.";

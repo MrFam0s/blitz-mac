@@ -81,7 +81,7 @@ final class ReviewContactFixture: AppReviewLookup, ReviewMessenger {
 }
 
 struct AppReviewContactTests {
-    @Test func statusAndExpediteAreFormHandoffsOnly() async throws {
+    @Test func preparingStatusAndExpediteNeverSends() async throws {
         let f = ReviewContactFixture()
         f.state = "WAITING_FOR_REVIEW"
         f.platform = "MAC_OS"
@@ -91,7 +91,7 @@ struct AppReviewContactTests {
         let prepared = try await AppReviewDraft.prepare(info, topic: .status, details: "", language: "de", useAI: false)
         #expect(prepared.outcome == "prepared" && !prepared.sent)
         #expect(prepared.source == "template")
-        #expect(prepared.contactURL.absoluteString == "https://developer.apple.com/contact/app-store/")
+        #expect(prepared.contactURL.absoluteString == "https://developer.apple.com/contact/topic/SC1103/subtopic/30020/solution/CONTACT.EML.GEN/details")
         for fact in ["Example", "macOS 1.2.1 (Build 7)", "org.example.App", "Einreichung submission", "2026", "14:15 UTC"] {
             #expect(prepared.draft.contains(fact))
         }

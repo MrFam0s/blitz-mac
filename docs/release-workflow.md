@@ -119,16 +119,37 @@ or replace `operationId` with a registered `target` containing `projectId`,
 | CLI | MCP | Result |
 | --- | --- | --- |
 | `prepare` | `store_review_contact_prepare` | Editable draft, verified submission facts and Apple form URL. |
+| `open` | `store_review_contact_open` | Check and fill the form in Blitz, returning a temporary form ID when ready. |
+| `send` | `store_review_contact_send` | Submit exactly one explicitly approved support request. |
+| `receipt` | `store_review_contact_receipt` | Read the local outcome of the attempt for the original submission and topic. |
 | `threads` | `store_review_threads_list` | Private messages and reply eligibility for this submission. |
 | `reply` | `store_review_reply` | A single authorized reply for unresolved issues, with a delivery receipt. |
 
 Choose `status` for a pending submission. For `expedite` include the actual
-reason and impact in `details`. The app copies the edited text and opens
-[Apple's form](https://developer.apple.com/contact/app-store/). Complete
-and submit it there. The CLI and MCP return the link and text without
-opening the browser. Drafts support `de` and `en` (CLI default). Optional
-`useAI: true` requests local rewriting on supported Macs. Inspect the
-returned `source` and review all facts.
+reason and impact in `details`. Drafts support `de` and `en` (CLI default).
+Optional `useAI: true` requests local rewriting on supported Macs. Inspect
+the returned `source`, `lastAttempt` and all facts.
+
+For new cases use the verified [review status form](https://developer.apple.com/contact/topic/SC1103/subtopic/30020/solution/CONTACT.EML.GEN/details),
+[expedited review form](https://developer.apple.com/contact/app-store/?topic=expedite)
+or [rejection support form](https://developer.apple.com/contact/request/app-review/support/)
+in Blitz. Apple sets the topic. Blitz verifies the signed-in account, app name,
+numeric ID, platform and message. A changed form, ambiguous search result or
+additional required field can prevent automatic sending. Only an explicit
+Safari handoff copies the message and opens another app.
+
+1. Pass the original scope, `topic`, returned `revision` and final message as
+   `responseBody` to `open`. Sign in again in Blitz if required. A login never
+   resumes a pending send. Review the filled request and keep it open.
+2. With `ready: true` and the user's explicit approval, repeat the same payload
+   with `formId` and `confirm: true` for `send`. Blitz checks the submission,
+   provider, text and destination again. Changed text requires another preview.
+3. Only `outcome: confirmed` and `verified: true` indicate Apple's acknowledgement.
+   `caseId` is optional. For an interruption, pass the original scope, `topic`
+   and `submissionId` to `receipt`. Blitz records only a hash key and outcome
+   with any case number, independently of release operations. A confirmed or
+   uncertain attempt blocks another automated send for this submission and topic.
+   Check Apple's confirmation email when uncertain. Never repeat the write.
 
 For `clarification` read the existing conversation in the matching Apple
 web session. Send only when `canReply` is true, the conversation is correct

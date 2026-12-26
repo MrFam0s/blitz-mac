@@ -1,4 +1,26 @@
 // Blitz Neo interface translations. {n} tokens are interpolated values.
+"Neue Supportanfrage an Apple senden? {0} · {1}" = "Send a new support request to Apple? {0} · {1}";
+"Neue Supportanfragen an Apple senden" = "Send new support requests to Apple";
+"Anfrage prüfen …" = "Review request…";
+"Apple hat den Eingang der Anfrage bestätigt." = "Apple confirmed receipt of your request.";
+"Versand ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Bitte nicht erneut senden." = "Delivery is uncertain. Check for Apple’s confirmation email. Do not send again.";
+"Blitz füllt das Apple-Formular aus. Du prüfst den Text und entscheidest über den Versand." = "Blitz fills in Apple’s form. Review the message before you decide to send it.";
+"Text kopiert. Schließe die Anfrage in Safari ab. Blitz kann den Versand dort nicht prüfen." = "Text copied. Complete your request in Safari. Blitz can’t verify delivery there.";
+"Kopieren und in Safari öffnen" = "Copy and open in Safari";
+"Anfrage senden …" = "Send request…";
+"Anfrage an Apple senden?" = "Send request to Apple?";
+"Anfrage senden" = "Send request";
+"Der angezeigte Text eröffnet eine neue Supportanfrage. Die App wird dadurch nicht erneut eingereicht." = "This message opens a new support case. It does not resubmit your app.";
+"Apple-Formular wird geladen und ausgefüllt …" = "Loading and filling in Apple’s form…";
+"Formular ausgefüllt und geprüft. Die Anfrage ist noch nicht gesendet." = "Form filled in and checked. Your request hasn’t been sent yet.";
+"Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut." = "Confirm the matching Apple Account in Blitz, then reopen the form.";
+"Versand läuft. Blitz wartet auf Apples Bestätigung …" = "Sending request. Waiting for Apple’s confirmation…";
+"Apple hat den Eingang bestätigt. Fallnummer {0}" = "Apple confirmed receipt. Case number {0}";
+"Blitz konnte das Apple-Formular nicht eindeutig prüfen. Es wurde nichts gesendet." = "Blitz couldn’t verify Apple’s form. Nothing was sent.";
+"Nachricht anzeigen" = "Show message";
+"Apple-Formular anzeigen" = "Show Apple form";
+"Apple hat eine frühere Anfrage zu diesem Thema bestätigt. Dieser Entwurf wurde nicht gesendet." = "Apple confirmed an earlier request on this topic. This draft was not sent.";
+"Der Versand einer früheren Anfrage ist ungeklärt. Prüfe Apples Bestätigungs-E-Mail. Dieser Entwurf wurde nicht gesendet." = "An earlier request has no confirmed outcome. Check for Apple’s confirmation email. This draft was not sent.";
 "Apple-Account" = "Apple Account";
 "Kein Konto hinterlegt" = "No account saved";
 "Letzte Prüfung" = "Last checked";
@@ -257,7 +279,6 @@
 "Nur bei echter Dringlichkeit. Nenne zum Beispiel einen kritischen Fehler oder einen konkreten Termin." = "Use only for urgent cases, such as a critical bug or a time-sensitive event.";
 "Grund und Auswirkungen" = "Reason and impact";
 "Entwurf mit Begründung erstellen" = "Create draft with reason";
-"Kopieren und Formular öffnen" = "Copy and open form";
 "Apple antworten …" = "Reply to Apple…";
 "Antwort an Apple senden?" = "Send reply to Apple?";
 "Antwort senden" = "Send reply";
@@ -273,10 +294,7 @@
 "KI nicht verfügbar. Dein Entwurf bleibt erhalten." = "AI is unavailable. Your draft is unchanged.";
 "Lokal überarbeitet. Prüfe Fakten und Kennungen vor dem Senden." = "Revised on this Mac. Check the facts and identifiers before sending.";
 "Die Antwort geht direkt an Apple. Für eine separate Anfrage nutze das Formular." = "Your reply goes directly to Apple. Use the form for a separate request.";
-"Füge den kopierten Text in Apples Formular ein und sende die Anfrage dort ab." = "Paste the copied text into Apple’s form and submit your request there.";
 "Apple kontaktieren" = "Contact Apple";
-"Formular geöffnet. Die Anfrage wurde noch nicht gesendet." = "Form opened. Your request has not been sent yet.";
-"Text kopiert. Öffne das Apple-Kontaktformular im Browser." = "Text copied. Open Apple’s contact form in your browser.";
 "Gesendet und im Verlauf bei Apple bestätigt." = "Sent and confirmed in Apple’s conversation history.";
 "Gesendet. Die Bestätigung im Verlauf steht aus. Bitte nicht erneut senden." = "Sent. Confirmation in the conversation history is pending. Please do not send again.";
 "Versand ungeklärt. Prüfe den Verlauf in App Store Connect. Bitte nicht erneut senden." = "Delivery is uncertain. Check the conversation in App Store Connect. Please do not send again.";

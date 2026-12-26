@@ -6,7 +6,7 @@ public enum BlitzReleaseCLI {
     public static let reviewHelp = """
     Blitz Neo App Review contact
 
-    Usage: blitz-neo review <prepare|threads|reply> --request <JSON-file|->
+    Usage: blitz-neo review <prepare|open|send|receipt|threads|reply> --request <JSON-file|->
 
     All commands use accountKey and exactly one of operationId or the registered
     target {projectId,releaseTargetId,appId,bundleId,platform,versionId}.
@@ -14,16 +14,23 @@ public enum BlitzReleaseCLI {
 
     prepare  Add topic (status, expedite or clarification), optional language
              (en or de), details and useAI (on-device, with template fallback).
-             Expedite requires a real reason in details. Copy draft into the
-             returned contactURL and complete Apple's form. No message is sent.
+             Expedite requires a real reason in details. Review draft and
+             lastAttempt. This command never sends or opens a browser.
+    open     Fill Apple's form in Blitz without sending. Use the same scope,
+             topic, revision and the exact edited draft as responseBody.
+    send     Only after explicit authorization and ready=true. Use the same
+             open request plus formId and confirm=true. Never retry a send.
+    receipt  Read the local outcome with topic and submissionId from prepare.
+             Only confirmed means Apple acknowledged the new request.
+             An unconfirmed click stays unknown, including after a restart.
     threads  Read verified conversations. Check hasDraft, canReply and lastAttempt.
     reply    Only for unresolved issues. Pass providerId, threadId (thread id),
              revision, exact responseBody and confirm=true after explicit approval.
              A reply never resubmits an app or opens a new support case.
 
     Example: {"accountKey":"ISSUER:KEY","operationId":"UUID","topic":"status"}
-    Only confirmed means the reply was read back from Apple. On sent, unknown,
-    failed or interrupted sends read threads. Do not retry automatically.
+    For a reply only confirmed means the reply was read back from Apple.
+    After a lost result read receipt (new request) or threads (reply).
     """
 
     public static let iapHelp = """
@@ -152,7 +159,7 @@ public enum BlitzReleaseCLI {
             case .usage: return "Invalid command. Use release --help, review --help or iap --help."
             case .invalidRequest: return "Request must be one JSON object containing tool arguments."
             case .oversizedRequest: return "Request exceeds the 1 MiB limit."
-            case .invalidResponse: return "Invalid or mismatched reply. Reconcile with review threads, release status or iap availability. Do not retry a write."
+            case .invalidResponse: return "Invalid or mismatched reply. Check the review receipt or thread, release status or iap availability. Do not retry a write."
             }
         }
     }
@@ -162,7 +169,9 @@ public enum BlitzReleaseCLI {
                         "prepare-resubmission": "release_prepare_resubmission", "prepare-draft-refresh": "release_prepare_draft_refresh",
                         "validate": "release_validate", "status": "release_status", "submit": "release_submit"]
         let sales = ["availability": "store_iap_availability_get", "pause": "store_iap_pause", "resume": "store_iap_resume"]
-        let review = ["prepare": "store_review_contact_prepare", "threads": "store_review_threads_list", "reply": "store_review_reply"]
+        let review = ["prepare": "store_review_contact_prepare", "open": "store_review_contact_open",
+                      "send": "store_review_contact_send", "receipt": "store_review_contact_receipt",
+                      "threads": "store_review_threads_list", "reply": "store_review_reply"]
         let groups = ["release": commands, "iap": sales, "review": review]
         guard arguments.count == 4, let tool = groups[arguments[0]]?[arguments[1]], arguments[2] == "--request",
               !arguments[3].isEmpty else { throw CLIError.usage }
@@ -199,6 +208,8 @@ public enum BlitzReleaseCLI {
             let currentConfirmed = queueConfirmed && versionConfirmed &&
                 (record["reviewOutcome"] == nil || record["reviewOutcome"] as? String == "submitted")
             let incomplete = ((tool?.hasPrefix("store_iap_") == true || tool == "store_review_reply") && record["verified"] as? Bool != true)
+                || (tool == "store_review_contact_open" && (record["ready"] as? Bool != true || record["formId"] as? String == nil))
+                || (tool == "store_review_contact_send" && (record["outcome"] as? String != "confirmed" || record["verified"] as? Bool != true))
                 || (tool == "release_submit" && (record["state"] as? String != "submitted" || !currentConfirmed))
                 || (tool == "release_validate" && (record["validation"] as? [String: Any])?["ready"] as? Bool != true)
             return (try encode(record), incomplete)
