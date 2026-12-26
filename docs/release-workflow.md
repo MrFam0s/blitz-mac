@@ -139,8 +139,11 @@ additional required field can prevent automatic sending. Only an explicit
 Safari handoff copies the message and opens another app.
 
 1. Pass the original scope, `topic`, returned `revision` and final message as
-   `responseBody` to `open`. Sign in again in Blitz if required. A login never
-   resumes a pending send. Review the filled request and keep it open.
+   `responseBody` to `open`. For `complete_contact_sign_in_then_reopen`, finish
+   Apple's sign-in in the contact window itself. The saved CLI login cannot
+   prove access to this web page. Blitz rechecks the original submission
+   on return. Repeat `open` for the checked form ID. Stop if Apple still
+   requests a login. Signing in never resumes a send. Keep the preview open.
 2. With `ready: true` and the user's explicit approval, repeat the same payload
    with `formId` and `confirm: true` for `send`. Blitz checks the submission,
    provider, text and destination again. Changed text requires another preview.

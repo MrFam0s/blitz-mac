@@ -70,7 +70,7 @@ extension MCPRegistry {
                                    "details": ["type": "string", "maxLength": 3000], "useAI": ["type": "boolean"]],
                       required: ["topic"]),
             storeTool(name: "store_review_contact_open",
-                      description: "Fill the selected Apple support form in Blitz, without submitting. Use topic, revision from store_review_contact_prepare and exact responseBody. Check ready and formId. Do not send after a sign-in or changed form without a fresh check.",
+                      description: "Fill the selected Apple support form in Blitz, without submitting. Use topic, revision from store_review_contact_prepare and exact responseBody. For complete_contact_sign_in_then_reopen keep this contact window open for the user, then repeat open without calling asc_web_auth. Check ready and formId. Do not send after a sign-in or changed form without a fresh check.",
                       properties: form, required: ["topic", "revision", "responseBody"]),
             storeTool(name: "store_review_contact_send",
                       description: "Send one new Apple App Review support request only after explicit authorization of the exact text. Use the same topic, revision, responseBody and formId from the ready Blitz form. Only confirmed denotes Apple confirmation. On uncertainty read store_review_contact_receipt, never replay. Not a reply or resubmission.",

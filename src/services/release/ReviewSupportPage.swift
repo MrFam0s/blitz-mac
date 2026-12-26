@@ -23,7 +23,7 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
         self.request = request
         self.identity = identity
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = testingStore ?? WKWebsiteDataStore(forIdentifier: identity.storeID)
+        config.websiteDataStore = testingStore ?? ASCWebLoginStoreIdentity.websiteStore()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         // Allow scrolling Apple's preview, but never a second interactive
         // submit path (including keyboard activation) outside Blitz's guard.

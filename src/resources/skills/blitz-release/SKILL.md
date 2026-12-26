@@ -29,8 +29,12 @@ with the same JSON on stdin. The CLI starts Blitz as needed.
   scope, `topic`, `revision` and the final text as `responseBody`. Blitz fills
   the topic-specific Apple form using its own Apple web session. Do not
   open the default browser, paste the text manually, or automate Apple's
-  site separately. If `needsLogin`, use Blitz sign-in for the same provider,
-  then verify the submission and open again. If blocked, report the reason.
+  site separately. When `nextAction` is `complete_contact_sign_in_then_reopen`,
+  keep the contact window open. Apple may reuse the existing session or ask
+  the user to sign in there. Never restart general ASC login for this step.
+  Once the preview is ready, repeat the same `open` to obtain a checked form
+  ID. For `sign_in_and_open_again`, verify the matching Blitz account first.
+  If blocked or repeatedly challenged, stop and report the reason.
   Safari is an optional manual handoff only if specifically requested.
 - Only if `ready: true` and the user authorized sending this exact message to
   Apple, call `store_review_contact_send` (`send`) once with the unchanged open

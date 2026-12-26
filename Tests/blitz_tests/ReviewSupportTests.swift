@@ -148,6 +148,98 @@ struct ReviewSupportTests {
         #expect(Set(messages).count == 2)
     }
 
+    @Test func portalSignInRecognizesOnlyAppleIdentityAndTheSelectedContactRoute() throws {
+        for topic in ReviewTopic.allCases {
+            #expect(ReviewPortalLogin.route(topic.contactURL, topic: topic) == .contact)
+            for other in ReviewTopic.allCases where other != topic {
+                #expect(ReviewPortalLogin.route(other.contactURL, topic: topic) == .denied)
+            }
+        }
+        let signIn = try #require(URL(string: "https://idmsa.apple.com/IDMSWebAuth/signin.html?path=%2Fcontact%2F"))
+        #expect(ReviewPortalLogin.route(signIn, topic: .status) == .signIn)
+        #expect(!ReviewSupportPage.allowed(signIn, topic: .status, afterClick: false))
+        for link in ["https://idmsa.apple.com.evil.test/", "http://idmsa.apple.com/",
+                     "https://evil@account.apple.com/", "https://appleid.apple.com:9999/",
+                     "https://developer.apple.com/account/", "https://appstoreconnect.apple.com/",
+                     "https://developer.apple.com/contact/thanks", "file:///tmp/login"] {
+            #expect(ReviewPortalLogin.route(URL(string: link), topic: .status) == .denied)
+        }
+    }
+
+    @Test func portalReturnRechecksTheDraftOnceAndCannotSubmitOrRestartLogin() async throws {
+        for mode in ["success", "repeated", "cancelled", "closed", "changedBuild", "account", "alreadySent"] {
+            let f = ReviewContactFixture()
+            let draft = try await request(f)
+            let ledger = ReviewSupportLedger(directory: f.dir)
+            let initial = try await page(draft, html: html(extra: "<input type=password>"))
+            let session = ReviewSupportSession(request: draft, contact: f.contact, ledger: ledger,
+                provider: { _ in "provider" }, identity: { self.identity })
+            defer { session.close() }
+            await session.load(preview: initial)
+            let login = try #require(session.portalLogin)
+            let duringLogin = try await session.recheckedOpenResult()
+            #expect(duringLogin["nextAction"] as? String == "complete_contact_sign_in_then_reopen")
+            #expect(session.portalLogin === login)
+            #expect(session.openResult()["formId"] == nil)
+            #expect(login.browser.configuration.userContentController.userScripts.isEmpty)
+            #expect(login.browser.configuration.websiteDataStore === initial.browser.configuration.websiteDataStore)
+            await #expect(throws: ReviewContactError.self) { try await session.send() }
+            if mode == "closed" { session.close() }
+            if mode == "changedBuild" { f.buildID = "another-build" }
+            if mode == "alreadySent" {
+                _ = try await ledger.dispatch(for: draft.deliveryKey) { .init(outcome: .confirmed) }
+            }
+            var markup = html(extra: mode == "repeated" ? "<input type=password>" : "")
+            if mode == "account" { markup = markup.replacingOccurrences(of: identity.email, with: "different@example.invalid") }
+            let after = try await page(draft, html: markup)
+            defer { after.close() }
+            await session.finishPortalLogin(login, returned: mode != "cancelled", preview: after)
+            #expect(session.portalLogin == nil)
+            #expect((session.phase == .ready) == (mode == "success"))
+            #expect((session.openResult()["formId"] != nil) == (mode == "success"))
+            if mode == "repeated" || mode == "cancelled" { #expect(session.phase == .blocked) }
+            if mode == "alreadySent" { #expect(session.phase == .previous) }
+            let value = try await after.browser.evaluateJavaScript("document.querySelector('textarea').value") as? String
+            #expect(value == (mode == "success" ? body : ""))
+            let current = session.phase
+            await session.finishPortalLogin(login, returned: true, preview: after)
+            #expect(session.phase == current)
+            #expect(try await after.browser.evaluateJavaScript("window.clicks") as? Int == 0)
+            #expect(f.sent.isEmpty)
+        }
+    }
+
+    @Test func repeatedOpenRechecksTheExistingPreviewWithoutAnotherLoginOrSend() async throws {
+        for mode in ["success", "changedBuild", "changedText", "alreadySent"] {
+            let f = ReviewContactFixture()
+            let draft = try await request(f)
+            let ledger = ReviewSupportLedger(directory: f.dir)
+            let preview = try await page(draft, html: html())
+            let session = ReviewSupportSession(request: draft, contact: f.contact, ledger: ledger,
+                provider: { _ in "provider" }, identity: { self.identity })
+            defer { session.close() }
+            await session.load(preview: preview)
+            try #require(session.phase == .ready)
+            if mode == "changedBuild" { f.buildID = "another-build" }
+            if mode == "changedText" {
+                _ = try await preview.browser.evaluateJavaScript("document.querySelector('textarea').value = 'changed'")
+            }
+            if mode == "alreadySent" {
+                _ = try await ledger.dispatch(for: draft.deliveryKey) { .init(outcome: .confirmed) }
+            }
+            if mode == "changedBuild" || mode == "changedText" {
+                await #expect(throws: ReviewContactError.self) { _ = try await session.recheckedOpenResult() }
+            } else {
+                let current = try await session.recheckedOpenResult()
+                #expect((current["formId"] as? String) == (mode == "success" ? session.id.uuidString : nil))
+                #expect(session.phase == (mode == "success" ? .ready : .previous))
+            }
+            #expect(session.portalLogin == nil)
+            #expect(try await preview.browser.evaluateJavaScript("window.clicks") as? Int == 0)
+            #expect(f.sent.isEmpty)
+        }
+    }
+
     @Test func legacyRoutesRequireMatchingAppAndTopic() async throws {
         let f = ReviewContactFixture()
         let expedite = try await request(f, topic: .expedite)

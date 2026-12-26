@@ -18,6 +18,9 @@ public enum BlitzReleaseCLI {
              lastAttempt. This command never sends or opens a browser.
     open     Fill Apple's form in Blitz without sending. Use the same scope,
              topic, revision and the exact edited draft as responseBody.
+             For complete_contact_sign_in_then_reopen, sign in inside the
+             contact window, then repeat open to check the form. Never
+             restart general ASC login for this contact challenge.
     send     Only after explicit authorization and ready=true. Use the same
              open request plus formId and confirm=true. Never retry a send.
     receipt  Read the local outcome with topic and submissionId from prepare.

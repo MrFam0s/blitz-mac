@@ -17,6 +17,7 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
     @Published private(set) var note: String?
     @Published private(set) var page: ReviewSupportPage?
     @Published private(set) var receipt: ReviewSupportReceipt?
+    @Published private(set) var portalLogin: ReviewPortalLogin?
     private var closed = false
     private static var windows: [UUID: NSWindow] = [:]
     private var window: NSWindow? { Self.windows[id] }
@@ -34,6 +35,15 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
     /// Keep a CLI/MCP preview visible and scoped to one immutable request. A
     /// close, changed account, or relaunch invalidates the ephemeral form ID.
     func present(signIn: @escaping @MainActor () -> Void) async throws -> [String: Any] {
+        // A CLI client repeats open after portal sign-in. Keep the same
+        // challenge or checked preview and never start a parallel login.
+        if let current = Self.windows.values.compactMap({ $0.delegate as? ReviewSupportSession }).first(where: {
+            !$0.closed && $0.contact.target == contact.target && $0.request.matches(request)
+        }) {
+            current.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            return try await current.recheckedOpenResult()
+        }
         let w = NSWindow(contentViewController: NSHostingController(rootView: ReviewSupportForm(
             session: self, close: { [weak self] in self?.window?.close() },
             signIn: { [weak self] in self?.window?.close(); signIn() })))
@@ -47,10 +57,27 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
         NSApp.activate()
         await load()
         guard !closed else { throw ReviewContactError.changed }
+        return openResult()
+    }
+
+    func recheckedOpenResult() async throws -> [String: Any] {
+        guard !closed else { throw ReviewContactError.changed }
+        guard phase == .ready else { return openResult() }
+        guard let page, try identity() == page.identity else { throw ReviewContactError.changed }
+        try await contact.verifySupportRequest(request, identity: page.identity, provider: provider)
+        guard await page.matches(), !closed, phase == .ready, self.page === page,
+              try identity() == page.identity else { throw ReviewContactError.changed }
+        let previous = try ledger.receipt(for: request.deliveryKey)
+        if previous.outcome != .notSent { show(previous, previous: true) }
+        return openResult()
+    }
+
+    func openResult() -> [String: Any] {
         var result: [String: Any] = ["outcome": phase.rawValue, "ready": phase == .ready,
             "submissionId": request.submission.submissionId, "topic": request.topic.rawValue,
             "nextAction": phase == .ready ? "approve_exact_text_before_send" :
                 (phase == .needsLogin ? "sign_in_and_open_again" : "inspect_form_or_receipt_do_not_send")]
+        if portalLogin != nil { result["nextAction"] = "complete_contact_sign_in_then_reopen" }
         if phase == .ready { result["formId"] = id.uuidString }
         if phase == .previous { result["lastAttempt"] = receipt?.outcome.rawValue }
         return result
@@ -66,6 +93,8 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
     func windowWillClose(_ notification: Notification) { close() }
     func close() {
         closed = true
+        portalLogin?.close()
+        portalLogin = nil
         page?.close()
         Self.windows[id] = nil
     }
@@ -85,24 +114,38 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
         }
     }
 
-    func load(preview: ReviewSupportPage? = nil) async {
+    func load(preview: ReviewSupportPage? = nil, returningFrom accountBeforeLogin: ReviewSupportIdentity? = nil) async {
         guard !closed, phase == .loading, page == nil else { return }
         do {
             let previous = try ledger.receipt(for: request.deliveryKey)
             guard previous.outcome == .notSent else { show(previous, previous: true); return }
             guard let account = try? identity() else { phase = .needsLogin; return }
-            try await contact.validate()
-            guard try await provider(request.submission) == account.provider,
-                  try identity() == account, !closed else { throw ReviewContactError.changed }
-            try await contact.validate()
+            guard accountBeforeLogin == nil || accountBeforeLogin == account else { throw ReviewContactError.changed }
+            if accountBeforeLogin != nil {
+                // A human may spend minutes in Apple's sign-in. Recheck the
+                // live submission, including the build, before filling anything.
+                try await contact.verifySupportRequest(request, identity: account, provider: provider)
+            } else {
+                try await contact.validate()
+                guard try await provider(request.submission) == account.provider else { throw ReviewContactError.changed }
+                try await contact.validate()
+            }
+            guard !closed, try identity() == account else { throw ReviewContactError.changed }
             let web = preview ?? ReviewSupportPage(request: request, identity: account)
             guard web.request.matches(request), web.identity == account else { throw ReviewContactError.changed }
             page = web
             let result = try await (preview == nil ? web.load() : web.fill())
+            guard !closed, try identity() == account else { throw ReviewContactError.changed }
             switch result {
             case .ready: phase = .ready
             case .login:
-                note = L10n.tr("Apple verlangt für das Kontaktformular eine Anmeldung im Developer-Portal. Melde dich in Blitz an und prüfe die Anfrage erneut.")
+                guard accountBeforeLogin == nil else { return portalFailed() }
+                web.close()
+                portalLogin = ReviewPortalLogin(topic: request.topic, store: web.browser.configuration.websiteDataStore) {
+                    [weak self] login, returned in
+                    Task { @MainActor in await self?.finishPortalLogin(login, returned: returned) }
+                }
+                note = L10n.tr("Melde dich für das Kontaktformular bei Apple an. Blitz prüft danach deinen Entwurf erneut.")
                 phase = .needsLogin
             case .account:
                 note = L10n.tr("Das Apple-Konto oder Team im Formular stimmt nicht eindeutig mit der App überein. Prüfe deine Anmeldung.")
@@ -113,6 +156,24 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
             phase = (error as? ReviewContactError) == .unavailable ? .needsLogin : .blocked
             note = error.localizedDescription
         }
+    }
+
+    private func portalFailed() {
+        page?.close()
+        page = nil
+        phase = .blocked
+        note = L10n.tr("Apple hat das Kontaktformular nicht freigegeben. Dein Entwurf bleibt erhalten. Es wurde nichts gesendet.")
+    }
+
+    func finishPortalLogin(_ login: ReviewPortalLogin, returned: Bool, preview: ReviewSupportPage? = nil) async {
+        guard !closed, phase == .needsLogin, portalLogin === login, let account = page?.identity else { return }
+        login.close()
+        portalLogin = nil
+        guard returned else { return portalFailed() }
+        page = nil
+        note = nil
+        phase = .loading
+        await load(preview: preview, returningFrom: account)
     }
 
     @discardableResult
@@ -150,6 +211,8 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
                 throw ReviewContactError.changed
             }
             // Invalidate this preview before handing off to a manual browser.
+            portalLogin?.close()
+            portalLogin = nil
             phase = .blocked
             page?.close()
             page = nil
@@ -170,6 +233,12 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
 private struct ReviewSupportBrowser: NSViewRepresentable {
     let page: ReviewSupportPage
     func makeNSView(context: Context) -> WKWebView { page.browser }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+
+private struct ReviewPortalBrowser: NSViewRepresentable {
+    let login: ReviewPortalLogin
+    func makeNSView(context: Context) -> WKWebView { login.browser }
     func updateNSView(_ nsView: WKWebView, context: Context) {}
 }
 
@@ -202,12 +271,17 @@ struct ReviewSupportForm: View {
             }.padding(18)
             Divider()
             ZStack {
-                if let page = session.page {
+                if let login = session.portalLogin {
+                    ReviewPortalBrowser(login: login)
+                        .onAppear { login.start() }
+                        .accessibilityLabel(L10n.tr("Anmeldung für das Kontaktformular"))
+                } else if let page = session.page {
                     ReviewSupportBrowser(page: page)
+                        .id(ObjectIdentifier(page))
                         .allowsHitTesting(displayingPage).accessibilityHidden(!displayingPage)
                         .opacity(displayingPage ? 1 : 0)
                 }
-                if !displayingPage {
+                if session.portalLogin == nil && !displayingPage {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(verbatim: "App ID \(info.appId) · \(info.bundleId)").font(.callout).foregroundStyle(.secondary)
@@ -229,7 +303,7 @@ struct ReviewSupportForm: View {
                     if [.needsLogin, .blocked, .ready].contains(phase) {
                         Button(L10n.tr("Kopieren und in Safari öffnen")) { Task { await session.openSafari() } }
                     }
-                    if phase == .needsLogin {
+                    if phase == .needsLogin && session.portalLogin == nil {
                         Button(L10n.tr("Erneut anmelden"), action: signIn).buttonStyle(.borderedProminent)
                     } else if phase == .ready {
                         Button(L10n.tr("Anfrage senden …")) { confirm = true }.buttonStyle(.borderedProminent)
@@ -237,7 +311,7 @@ struct ReviewSupportForm: View {
                 }
             }.padding(18)
         }
-        .frame(width: 620, height: 565)
+        .frame(width: 620, height: session.portalLogin == nil ? 565 : 680)
         .background(Color(nsColor: .windowBackgroundColor))
         .interactiveDismissDisabled(phase == .sending)
         .alert(L10n.tr("Anfrage an Apple senden?"), isPresented: $confirm) {
