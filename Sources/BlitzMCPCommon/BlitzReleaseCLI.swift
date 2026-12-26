@@ -3,6 +3,29 @@ import Foundation
 /// The CLI is a transport adapter. All release decisions remain in the app's
 /// shared MCP backend; neither shell interpolation nor a second ASC stack is used.
 public enum BlitzReleaseCLI {
+    public static let reviewHelp = """
+    Blitz Neo App Review contact
+
+    Usage: blitz-neo review <prepare|threads|reply> --request <JSON-file|->
+
+    All commands use accountKey and exactly one of operationId or the registered
+    target {projectId,releaseTargetId,appId,bundleId,platform,versionId}.
+    Supply a submitted version. Read current release status first.
+
+    prepare  Add topic (status, expedite or clarification), optional language
+             (en or de), details and useAI (on-device, with template fallback).
+             Expedite requires a real reason in details. Copy draft into the
+             returned contactURL and complete Apple's form. No message is sent.
+    threads  Read verified conversations. Check hasDraft, canReply and lastAttempt.
+    reply    Only for unresolved issues. Pass providerId, threadId (thread id),
+             revision, exact responseBody and confirm=true after explicit approval.
+             A reply never resubmits an app or opens a new support case.
+
+    Example: {"accountKey":"ISSUER:KEY","operationId":"UUID","topic":"status"}
+    Only confirmed means the reply was read back from Apple. On sent, unknown,
+    failed or interrupted sends read threads. Do not retry automatically.
+    """
+
     public static let iapHelp = """
     Blitz Neo in-app purchases
 
@@ -30,6 +53,7 @@ public enum BlitzReleaseCLI {
 
     Usage: blitz-macos-mcp release <command> --request <JSON-file|->
            blitz-macos-mcp release --help
+           blitz-neo review --help   Contact App Review about an existing submission.
            blitz-neo iap --help   Read, pause or restore an in-app purchase.
 
     Commands:
@@ -125,10 +149,10 @@ public enum BlitzReleaseCLI {
         case usage, invalidRequest, oversizedRequest, invalidResponse
         public var errorDescription: String? {
             switch self {
-            case .usage: return "Invalid command. Use release --help or iap --help."
+            case .usage: return "Invalid command. Use release --help, review --help or iap --help."
             case .invalidRequest: return "Request must be one JSON object containing tool arguments."
             case .oversizedRequest: return "Request exceeds the 1 MiB limit."
-            case .invalidResponse: return "Invalid or mismatched reply. Check release status or iap availability before retrying."
+            case .invalidResponse: return "Invalid or mismatched reply. Reconcile with review threads, release status or iap availability. Do not retry a write."
             }
         }
     }
@@ -138,8 +162,9 @@ public enum BlitzReleaseCLI {
                         "prepare-resubmission": "release_prepare_resubmission", "prepare-draft-refresh": "release_prepare_draft_refresh",
                         "validate": "release_validate", "status": "release_status", "submit": "release_submit"]
         let sales = ["availability": "store_iap_availability_get", "pause": "store_iap_pause", "resume": "store_iap_resume"]
-        guard arguments.count == 4, ["release", "iap"].contains(arguments[0]),
-              let tool = (arguments[0] == "iap" ? sales : commands)[arguments[1]], arguments[2] == "--request",
+        let review = ["prepare": "store_review_contact_prepare", "threads": "store_review_threads_list", "reply": "store_review_reply"]
+        let groups = ["release": commands, "iap": sales, "review": review]
+        guard arguments.count == 4, let tool = groups[arguments[0]]?[arguments[1]], arguments[2] == "--request",
               !arguments[3].isEmpty else { throw CLIError.usage }
         return Invocation(tool: tool, requestPath: arguments[3])
     }
@@ -173,7 +198,7 @@ public enum BlitzReleaseCLI {
                 .contains(record["appleState"] as? String ?? "")
             let currentConfirmed = queueConfirmed && versionConfirmed &&
                 (record["reviewOutcome"] == nil || record["reviewOutcome"] as? String == "submitted")
-            let incomplete = (tool?.hasPrefix("store_iap_") == true && record["verified"] as? Bool != true)
+            let incomplete = ((tool?.hasPrefix("store_iap_") == true || tool == "store_review_reply") && record["verified"] as? Bool != true)
                 || (tool == "release_submit" && (record["state"] as? String != "submitted" || !currentConfirmed))
                 || (tool == "release_validate" && (record["validation"] as? [String: Any])?["ready"] as? Bool != true)
             return (try encode(record), incomplete)

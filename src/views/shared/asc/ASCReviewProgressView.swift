@@ -66,6 +66,7 @@ extension ASCReviewProgress {
 
 struct ASCReviewProgressView: View {
     let progress: ASCReviewProgress
+    var contactManager: ASCManager? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -89,6 +90,10 @@ struct ASCReviewProgressView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            }
+            if let contactManager, let version = contactManager.selectedVersion,
+               [.waitingForReview, .inReview, .needsResolution, .readyToResubmit].contains(progress.phase) {
+                ReviewContactButton(asc: contactManager, version: version, submissionID: progress.submissionID)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

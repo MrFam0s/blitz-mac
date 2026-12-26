@@ -34,7 +34,7 @@ package struct BlitzMCPBridge {
         switch tool {
         case "store_preview_upload": responseTimeout = 6_120
         case "store_availability_set": responseTimeout = 7_200 // One Apple request per storefront.
-        case "store_china_declaration_set", "store_customer_review_reply": responseTimeout = 600
+        case "store_china_declaration_set", "store_customer_review_reply", "store_review_reply": responseTimeout = 600
         default: responseTimeout = 300
         }
         guard let response = try BlitzMCPTransport.send(request, socketPath: socketPath,

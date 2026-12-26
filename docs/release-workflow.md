@@ -99,6 +99,52 @@ unresolved operation and exit zero: callers must inspect `state`/`appleState`.
 is currently reviewing the version, that it was resubmitted after rejection, or
 that it is published. Read the current `appleState` and `submissionState` too.
 
+## Contact Apple App Review
+
+Open **Contact Apple** on the review timeline in Overview or Review.
+Blitz verifies the selected app, version, attached build, active submission
+and submission date. A request to check status alone uses `release status`.
+No contact command creates, submits or resubmits a release.
+
+Use `~/.blitz/bin/blitz-neo review --help` for the CLI. Each command accepts
+`--request FILE` or `--request -` (JSON on stdin). The MCP tools take the
+same arguments. Use the current `accountKey` and an existing `operationId`,
+or replace `operationId` with a registered `target` containing `projectId`,
+`releaseTargetId`, `appId`, `bundleId`, `platform` and `versionId`.
+
+```json
+{"accountKey":"ISSUER:KEY","operationId":"UUID","topic":"status","language":"en"}
+```
+
+| CLI | MCP | Result |
+| --- | --- | --- |
+| `prepare` | `store_review_contact_prepare` | Editable draft, verified submission facts and Apple form URL. |
+| `threads` | `store_review_threads_list` | Private messages and reply eligibility for this submission. |
+| `reply` | `store_review_reply` | A single authorized reply for unresolved issues, with a delivery receipt. |
+
+Choose `status` for a pending submission. For `expedite` include the actual
+reason and impact in `details`. The app copies the edited text and opens
+[Apple's form](https://developer.apple.com/contact/app-store/). Complete
+and submit it there. The CLI and MCP return the link and text without
+opening the browser. Drafts support `de` and `en` (CLI default). Optional
+`useAI: true` requests local rewriting on supported Macs. Inspect the
+returned `source` and review all facts.
+
+For `clarification` read the existing conversation in the matching Apple
+web session. Send only when `canReply` is true, the conversation is correct
+and the user has authorized the exact text. Pass the same scope plus
+`providerId`, `threadId` (the thread's `id`), `revision`, `responseBody`
+(up to 4,000 Unicode scalars) and `confirm: true`. Blitz preserves existing
+drafts. It checks the current submission and thread again before writing.
+
+Only `confirmed` means the reply was verified in Apple's history. The CLI
+returns a nonzero exit code for other reply outcomes. For `sent` or
+`unknown` read the thread again without repeating the send. For `blocked`
+or `notSent` inspect the current thread and any Apple draft before acting.
+Local receipts contain message IDs and fingerprints. They are separate
+from the release journal. Customer review replies and appeals are separate
+workflows.
+
 ## Joint app, purchase and subscription review
 
 Starting with 1.0.73, `prepare` accepts optional `reviewItems`, the exact additional

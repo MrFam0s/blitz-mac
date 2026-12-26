@@ -4,6 +4,17 @@ Diese Wege ersetzen ältere allgemeine Einreichungsanweisungen (MCP-Vorschau,
 direktes `asc submit` oder direkte API). Projektspezifische Identitäten,
 Versions-, Test- und Buildregeln gelten weiterhin.
 
+Für **„Apple zur App-Prüfung kontaktieren“** nutze `blitz-release`.
+Prüfe zuerst den aktuellen Stand. Eine reine Statusabfrage endet dort.
+Für eine neue Statusanfrage oder beschleunigte Prüfung bereitet
+`store_review_contact_prepare` den Text mit Apples Formularlink vor.
+Erst das Absenden im Formular eröffnet die Anfrage. Bei Rückfragen zu
+Ablehnungen lies die zugehörige Unterhaltung mit `store_review_threads_list`.
+Nutze `store_review_reply` nur für eine ausdrücklich freigegebene Antwort.
+Bei unklarem Versand lies erneut den Verlauf. Keine automatische Wiederholung
+oder Wiedereinreichung. CLI-Hilfe bei fehlenden Werkzeugen gibt
+`~/.blitz/bin/blitz-neo review --help`.
+
 Für Fragen zu einzelnen Angaben in App Store Connect nutze den Skill
 `blitz-release`. Die lokale Blitz-Anbindung heißt in Codex `blitz_macos`.
 Auch wenn der Chat keine passenden MCP-Werkzeuge anzeigt oder die App nur per

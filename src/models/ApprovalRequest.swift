@@ -14,7 +14,7 @@ struct ApprovalRequest: Identifiable {
         case simulatorControl
         case ascFormMutation
         case ascComplianceMutation, ascPreviewMutation, ascAvailabilityMutation, ascCustomerReviewMutation
-        case ascIAPSaleMutation, ascScreenshotMutation
+        case ascIAPSaleMutation, ascScreenshotMutation, ascReviewReply
         case ascSubmitMutation
         case buildPipeline
         case unknown

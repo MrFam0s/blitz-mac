@@ -13,8 +13,14 @@ enum MCPStoreArguments {
                 if let value = target[key] as? String, !ReleaseWorkflowTarget.validID(value) { throw ReleaseWorkflowError.invalidTarget }
             }
         }
-        for key in ["reviewId", "versionId", "iapId"] {
+        for key in ["reviewId", "versionId", "iapId", "threadId"] {
             if let id = args[key] as? String, !ReleaseWorkflowTarget.validID(id) { throw ReleaseWorkflowError.invalidTarget }
+        }
+        if name.hasPrefix("store_review_") {
+            if let details = args["details"] as? String, details.unicodeScalars.count > 3000 { throw MCPServerService.MCPError.invalidToolArgs }
+            if let revision = args["revision"] as? String, revision.utf8.count != 64 || !revision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
+                throw MCPServerService.MCPError.invalidToolArgs
+            }
         }
         if name.hasPrefix("store_iap_") {
             try IAPSaleArguments.validate(args)
@@ -35,7 +41,11 @@ enum MCPStoreArguments {
             case "string":
                 guard let string = value as? String else { throw invalid }
                 if key == "responseBody" {
-                    guard ASCCustomerReviewResponse.isValidBody(string) else { throw invalid }
+                    if properties["threadId"] != nil {
+                        guard ReviewReply.valid(string) else { throw ReviewContactError.invalidText }
+                    } else {
+                        guard ASCCustomerReviewResponse.isValidBody(string) else { throw invalid }
+                    }
                     continue
                 }
                 guard !string.isEmpty, !string.utf8.contains(0), string == string.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -130,6 +140,16 @@ extension MCPExecutor {
             try await validate()
             let apple = try await service.fetchApp(id: appID)
             guard apple.id == appID, apple.bundleId == bundleID else { throw ReleaseWorkflowError.identityChanged }
+        }
+        // Private correspondence has independent receipts. It never writes to the release journal.
+        if name.hasPrefix("store_review_") {
+            guard let versionID else { throw ReleaseWorkflowError.invalidTarget }
+            let target = AppReviewTarget(accountKey: accountKey, appId: appID, bundleId: bundleID, platform: platform,
+                                         versionId: versionID, expectedBuildId: operation?.target.buildID,
+                                         expectedSubmissionId: operation?.submissionID)
+            let contact = AppReviewContact(target: target, api: service,
+                                           messenger: ASCDaemonClient(credentials: credentials), validate: validate)
+            return try await executeReviewContact(name: name, arguments: arguments, contact: contact)
         }
         // Public customer replies have their own review-level write guard, independent of release operations.
         if name.hasPrefix("store_customer_review") {
