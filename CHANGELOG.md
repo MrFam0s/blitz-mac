@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.99 (build 124)
+
+- The dashboard compares the displayed App Store Connect version and build with the linked Xcode app target for each platform. It highlights only confirmed differences and refreshes the local numbers when you return to Blitz Neo.
+- The comparison also reads simple, project-local target xcconfig files. Ambiguous targets and unresolved settings do not trigger a difference.
+
 ## 1.0.99 (build 123)
 
 - The dashboard shows the version and attached build for each platform's displayed App Store status. Shared iOS and macOS listings show both platforms separately. Local projects use the matching Xcode application target when its settings are unambiguous.

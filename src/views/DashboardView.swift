@@ -8,6 +8,7 @@ struct DashboardView: View {
     @State private var showsHiddenApps = false
     @State private var lastHiddenApp: DashboardAppRow?
     @State private var localVersions: [DashboardLocalVersionRequest: DashboardVersionInfo] = [:]
+    @State private var activationRevision = 0
     @State private var visibilityError: String?
     @AppStorage("dashboard.sortField") private var sortField = DashboardAppSortField.name
     @AppStorage("dashboard.sortDirection") private var sortDirection = DashboardAppSortDirection.ascending
@@ -190,12 +191,20 @@ struct DashboardView: View {
         return L10n.tr("Apps aktualisieren · Zuletzt aktualisiert \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(L10n.locale)))")
     }
 
+    private struct LocalVersionScan: Equatable {
+        let requests: [String: [String: DashboardLocalVersionRequest]]
+        let refresh: Int
+        let activation: Int
+    }
+
     private var myAppsContent: some View {
         let rows = appRows
         let sections = DashboardAppOrdering.platformSections(for: displayedRows(rows))
         // Wait for the first Store list before treating every project as local.
-        let localRequests = dashboardSummary.hasLoadedSummary || dashboardSummary.loadIssue != nil
-            ? rows.compactMap { localVersionRequest(for: $0) } : []
+        let linkedRows = dashboardSummary.hasLoadedSummary || dashboardSummary.loadIssue != nil ? rows : []
+        let scan = LocalVersionScan(requests: linkedRows.reduce(into: [:]) { requests, row in
+            requests[row.id] = DashboardLocalVersionRequest.requests(for: row, projects: projects)
+        }, refresh: dashboardSummary.iconRefreshRevision, activation: activationRevision)
         return ScrollView {
             VStack(alignment: .leading, spacing: BlitzLayout.sectionSpacing) {
                 if showsHiddenApps {
@@ -216,7 +225,10 @@ struct DashboardView: View {
                     ) {
                         ForEach(sections) { section in
                             Section {
-                                ForEach(section.rows) { row in appCard(row: row) }
+                                ForEach(section.rows) { row in
+                                    let local = scan.requests[row.id]?.compactMapValues { localVersions[$0] } ?? [:]
+                                    appCard(row: row, local: local)
+                                }
                             } header: {
                                 HStack(spacing: 10) {
                                     Text(section.id.title)
@@ -283,8 +295,13 @@ struct DashboardView: View {
         .task(id: summaryHydrationKey) {
             await hydrateSummary()
         }
-        .task(id: localRequests) {
-            let values = await DashboardLocalVersionRequest.resolve(localRequests)
+        // Returning from Xcode can change the numbers without changing the links.
+        // Keep the previous values visible during a re-read of the same targets.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            activationRevision += 1
+        }
+        .task(id: scan) {
+            let values = await DashboardLocalVersionRequest.resolve(scan.requests.values.flatMap(\.values))
             if !Task.isCancelled { localVersions = values }
         }
     }
@@ -357,21 +374,15 @@ struct DashboardView: View {
 
     // MARK: - App Card
 
-    private func localVersionRequest(for row: DashboardAppRow) -> DashboardLocalVersionRequest? {
-        guard row.source == .localOnly, let project = projects.first(where: { $0.id == row.linkedProjectId }) else { return nil }
-        return DashboardLocalVersionRequest(row: row, project: project, revision: dashboardSummary.iconRefreshRevision)
-    }
-
     @ViewBuilder
-    private func appCard(row: DashboardAppRow) -> some View {
+    private func appCard(row: DashboardAppRow, local: [String: DashboardVersionInfo]) -> some View {
         let isSelected = row.projectLinks?.contains(where: {
             $0.projectId == appState.activeProjectId && $0.targetId == appState.activeProject?.selectedReleaseTarget?.id
         }) ?? (row.linkedProjectId != nil && row.linkedProjectId == appState.activeProjectId)
         let project = row.linkedProjectId.flatMap { id in projects.first(where: { $0.id == id }) }
 
         let status = DashboardAppOrdering.status(for: row, unavailableStatusBundleIDs: dashboardSummary.unavailableStatusBundleIDs)
-        let localVersion = localVersionRequest(for: row).flatMap { localVersions[$0] }
-        let captions = row.dashboardCaptions(primary: status, localVersion: localVersion)
+        let captions = row.dashboardCaptions(primary: status, localVersions: local)
         let caption = captions.map(\.description).joined(separator: "\n")
         let platformHelp = row.dashboardPlatformHelp(includeStatuses: status != .unknown && captions.count == 1)
         let details = [caption, platformHelp, sortField == .modified ? row.dashboardDateHelp : nil]

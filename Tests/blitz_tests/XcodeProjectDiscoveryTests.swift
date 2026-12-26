@@ -270,6 +270,54 @@ import Testing
         #expect(ProjectReleaseTargetDiscovery.discover(in: fixture.root).allSatisfy { $0.bundleIdentifier == nil })
     }
 
+    @Test func dashboardReadsOnlyTheReferencedLocalTargetConfigAndHonorsOverrides() async throws {
+        let fixture = try DiscoveryFixture()
+        defer { fixture.remove() }
+        try fixture.writeLegacy(projectSettings: ["MARKETING_VERSION": "0.1"], targets: [
+            .init(name: "App", type: "com.apple.product-type.application", settings: [
+                "SDKROOT": "iphoneos", "PRODUCT_BUNDLE_IDENTIFIER": "$(APP_BUNDLE_ID)", "CURRENT_PROJECT_VERSION": "21"
+            ])
+        ])
+        let file = fixture.root.appendingPathComponent("Example.xcodeproj/project.pbxproj")
+        var document = try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
+        var objects = try #require(document["objects"] as? [String: [String: Any]])
+        objects["project"]?["mainGroup"] = "root"
+        objects["root"] = ["isa": "PBXGroup", "children": ["config"]]
+        objects["config"] = ["isa": "PBXGroup", "path": "Configuration", "children": ["file"]]
+        objects["file"] = ["isa": "PBXFileReference", "path": "App.xcconfig"]
+        objects["release-0"]?["baseConfigurationReference"] = "file"
+        document["objects"] = objects
+        try fixture.writePlist(document, at: "Example.xcodeproj/project.pbxproj")
+        let config = fixture.root.appendingPathComponent("Configuration/App.xcconfig")
+        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let base = """
+        // Settings shared with test targets
+        APP_BUNDLE_ID = org.example.App
+        MARKETING_VERSION = 1.6
+        CURRENT_PROJECT_VERSION = 20
+        """
+        try Data(base.utf8).write(to: config)
+        let request = DashboardLocalVersionRequest(path: fixture.root.path, bundleID: "org.example.App",
+            platform: .iOS, configuration: "Release")
+        let result = await DashboardLocalVersionRequest.resolve([request])
+        #expect(result[request] == DashboardVersionInfo(version: "1.6", buildNumber: "21"))
+        #expect(ProjectReleaseTargetDiscovery.discover(in: fixture.root).allSatisfy { $0.bundleIdentifier == nil })
+
+        for extra in ["#include \"Other.xcconfig\"", "MARKETING_VERSION = 9", "MARKETING_VERSION[sdk=iphoneos*] = 9"] {
+            try Data((base + "\n" + extra).utf8).write(to: config)
+            let unresolved = await DashboardLocalVersionRequest.resolve([request])
+            #expect(unresolved.isEmpty)
+        }
+        let other = try DiscoveryFixture()
+        defer { other.remove() }
+        let external = other.root.appendingPathComponent("App.xcconfig")
+        try Data(base.utf8).write(to: external)
+        try FileManager.default.removeItem(at: config)
+        try FileManager.default.createSymbolicLink(at: config, withDestinationURL: external)
+        let escaped = await DashboardLocalVersionRequest.resolve([request])
+        #expect(escaped.isEmpty)
+    }
+
     @Test func conflictingOrMalformedProjectDefinitionsDoNotFallBackToUnrelatedPlists() throws {
         let fixture = try DiscoveryFixture()
         defer { fixture.remove() }

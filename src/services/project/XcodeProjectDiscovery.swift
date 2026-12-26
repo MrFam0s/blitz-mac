@@ -13,7 +13,7 @@ enum XcodeProjectDiscovery {
         let configuration: String
         let settings: [String: Any]
         let hasUnresolvedBaseConfiguration: Bool
-        let hasTargetBaseConfiguration: Bool
+        let hasUnresolvedTargetBase: Bool
 
         var concreteBundleIdentifier: String? {
             guard !hasUnresolvedBaseConfiguration,
@@ -50,11 +50,15 @@ enum XcodeProjectDiscovery {
         return projects.sorted { $0.path < $1.path }
     }
 
-    static func applicationConfigurations(in directory: URL) -> [ApplicationConfiguration] {
-        projectURLs(in: directory).flatMap { configurations(in: $0) }
+    static func applicationConfigurations(in directory: URL, readVersionSettings: Bool = false) -> [ApplicationConfiguration] {
+        projectURLs(in: directory).flatMap { configurations(in: $0, readVersionSettings: readVersionSettings) }
     }
 
     static func configurations(in projectURL: URL) -> [ApplicationConfiguration] {
+        configurations(in: projectURL, readVersionSettings: false)
+    }
+
+    private static func configurations(in projectURL: URL, readVersionSettings: Bool) -> [ApplicationConfiguration] {
         let modern = projectURL.appendingPathComponent("project.xcproj")
         let legacy = projectURL.appendingPathComponent("project.pbxproj")
         let fm = FileManager.default
@@ -68,7 +72,7 @@ enum XcodeProjectDiscovery {
         }
         guard let data = try? Data(contentsOf: legacy),
               let document = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return [] }
-        return legacyConfigurations(document, projectURL: projectURL)
+        return legacyConfigurations(document, projectURL: projectURL, readVersionSettings: readVersionSettings)
     }
 
     /// Foundation parses Xcode's comments and trailing commas without rewriting
@@ -125,7 +129,8 @@ enum XcodeProjectDiscovery {
         return result
     }
 
-    private static func legacyConfigurations(_ document: [String: Any], projectURL: URL) -> [ApplicationConfiguration] {
+    private static func legacyConfigurations(_ document: [String: Any], projectURL: URL,
+                                             readVersionSettings: Bool) -> [ApplicationConfiguration] {
         guard let objects = document["objects"] as? [String: [String: Any]] else { return [] }
         let project = (document["rootObject"] as? String).flatMap { objects[$0] }
         let projectList = (project?["buildConfigurationList"] as? String).flatMap { objects[$0] }
@@ -142,15 +147,25 @@ enum XcodeProjectDiscovery {
                 guard let config = objects[configID], let configName = config["name"] as? String else { continue }
                 let projectConfig = projectConfigs.first { $0["name"] as? String == configName }
                 let projectSettings = resolveConfigurationSettings(projectConfig?["buildSettings"] as? [String: Any] ?? [:], configuration: configName)
-                let targetSettings = resolveConfigurationSettings(config["buildSettings"] as? [String: Any] ?? [:], configuration: configName)
+                var targetSettings = resolveConfigurationSettings(config["buildSettings"] as? [String: Any] ?? [:], configuration: configName)
+                var hasTargetBase = config["baseConfigurationReference"] != nil
+                // Only the read-only dashboard opts into this. Project identity,
+                // import and release decisions still require their original evidence.
+                if readVersionSettings, let id = config["baseConfigurationReference"] as? String,
+                   let mainGroup = project?["mainGroup"] as? String,
+                   let settings = XcodeVersionSettings.read(reference: id, objects: objects, mainGroup: mainGroup,
+                       root: projectURL.deletingLastPathComponent(), overrides: targetSettings) {
+                    targetSettings = settings
+                    hasTargetBase = false
+                }
                 let unresolved = unresolvedBaseConfiguration(projectHasBase: projectConfig?["baseConfigurationReference"] != nil,
-                    targetHasBase: config["baseConfigurationReference"] != nil,
+                    targetHasBase: hasTargetBase,
                     projectSettings: projectSettings, targetSettings: targetSettings)
                 result.append(ApplicationConfiguration(projectURL: projectURL, targetID: targetID, name: name,
                     configurationID: configID, configuration: configName,
                     settings: projectSettings.merging(targetSettings) { _, target in target },
                     hasUnresolvedBaseConfiguration: unresolved,
-                    hasTargetBaseConfiguration: config["baseConfigurationReference"] != nil))
+                    hasUnresolvedTargetBase: hasTargetBase))
             }
         }
         return result
@@ -180,7 +195,7 @@ enum XcodeProjectDiscovery {
                     configurationID: configuration, configuration: configuration,
                     settings: projectSettings.merging(targetSettings) { _, target in target },
                     hasUnresolvedBaseConfiguration: unresolved,
-                    hasTargetBaseConfiguration: hasExternalConfiguration(target)))
+                    hasUnresolvedTargetBase: hasExternalConfiguration(target)))
             }
         }
         return result

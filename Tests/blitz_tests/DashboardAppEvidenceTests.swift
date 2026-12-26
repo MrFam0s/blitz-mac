@@ -190,6 +190,64 @@ import Testing
     #expect(restored.appRows.first?.status?.versionsByPlatform?["IOS"]?.buildNumber == nil)
 }
 
+@MainActor
+@Test func dashboardComparesEachStorePlatformWithItsOwnLinkedXcodeTarget() async throws {
+    let file = evidenceCacheURL()
+    let root = file.deletingLastPathComponent()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = DashboardSummaryStore(cacheURL: file, accountKeyOverride: "account")
+    var fetcher = EvidenceDashboardFetcher()
+    fetcher.versions = [evidenceVersion("ios", state: "IN_REVIEW"),
+                        evidenceVersion("mac", platform: "MAC_OS", state: "READY_FOR_SALE")]
+    fetcher.versions[0].attachedBuildNumber = "7"
+    fetcher.versions[1].attachedBuildNumber = "41"
+    await store.refresh(for: "account", accountKey: "account", service: fetcher, projects: [])
+
+    func project(_ id: String, _ platform: ProjectPlatform, _ build: Int) throws -> Project {
+        let folder = root.appendingPathComponent(id)
+        let xcode = folder.appendingPathComponent("Example.xcodeproj")
+        try FileManager.default.createDirectory(at: xcode, withIntermediateDirectories: true)
+        let json = """
+        {"configurations":["Release"],"targets":[{"name":"App","product-type":"application",
+         "build-settings":{"PRODUCT_BUNDLE_IDENTIFIER":"\(fetcher.bundleID)",
+          "SDKROOT":"\(platform == .macOS ? "macosx" : "iphoneos")",
+          "MARKETING_VERSION":"1.0","CURRENT_PROJECT_VERSION":\(build)}}]}
+        """
+        try Data(json.utf8).write(to: xcode.appendingPathComponent("project.xcproj"))
+        let metadata = BlitzProjectMetadata(name: id, type: .swift, platform: platform, bundleIdentifier: fetcher.bundleID)
+        return Project(id: id, metadata: metadata, path: folder.path)
+    }
+
+    let mac = try project("desktop", .macOS, 41)
+    let phone = try project("phone", .iOS, 8)
+    let projects = [phone, mac]
+    let row = try #require(store.rows(linking: projects).first)
+    #expect(row.linkedProjectId == mac.id)
+    let requests = DashboardLocalVersionRequest.requests(for: row, projects: projects)
+    #expect(requests["IOS"]?.path == phone.path)
+    #expect(requests["MAC_OS"]?.path == mac.path)
+    let values = await DashboardLocalVersionRequest.resolve(Array(requests.values))
+    let local = requests.compactMapValues { values[$0] }
+    let captions = row.dashboardCaptions(primary: .pendingReview, localVersions: local)
+    #expect(captions.map(\.platform) == ["macOS", "iOS"])
+    #expect(captions.map { $0.version?.buildNumber } == ["41", "7"])
+    #expect(captions.map { $0.comparison?.local.buildNumber } == [nil, "8"])
+
+    // Same path, new Xcode values. A fresh read clears the indicator.
+    _ = try project("phone", .iOS, 7)
+    let refreshed = await DashboardLocalVersionRequest.resolve(Array(requests.values))
+    let updated = row.dashboardCaptions(primary: .pendingReview, localVersions: requests.compactMapValues { refreshed[$0] })
+    #expect(updated.allSatisfy { $0.comparison == nil })
+
+    // Two linked iOS projects make only that platform ambiguous.
+    let duplicates = projects + [try project("other", .iOS, 99)]
+    let ambiguous = try #require(store.rows(linking: duplicates).first)
+    let remaining = DashboardLocalVersionRequest.requests(for: ambiguous, projects: duplicates)
+    #expect(Array(remaining.keys) == ["MAC_OS"])
+    let unlinked = try #require(store.rows(linking: []).first)
+    #expect(DashboardLocalVersionRequest.requests(for: unlinked, projects: projects).isEmpty)
+}
+
 private func evidenceCacheURL() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("dashboard.json")
 }

@@ -140,6 +140,7 @@
 "Nicht im App Store" = "Not on the App Store";
 "Nicht installiert" = "Not installed";
 "Nur für die manuelle Einrichtung der Blitz-App: {0} in {1} einfügen. Vorher vorhandene Projekt- oder Plugin-Konfigurationen prüfen, damit kein zweiter Eintrag entsteht. Blitz-Projekte können die Werkzeuge bereits bereitstellen." = "For manual Blitz app setup only: insert {0} in {1}. Check existing project or plugin configurations first to avoid a duplicate entry. Blitz projects may already provide these tools.";
+"Lokal" = "Local";
 "Nur lokal" = "Local only";
 "Oberflächensprache" = "Interface language";
 "Ohne frühere Sitzung startet eine neue Unterhaltung. Beim Öffnen wird kein Auftrag gesendet; mit /new beginnst du eine neue Unterhaltung." = "If no previous session exists, a new conversation starts. Opening the terminal sends no task; use /new to start a new conversation.";
