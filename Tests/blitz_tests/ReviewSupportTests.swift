@@ -122,6 +122,32 @@ struct ReviewSupportTests {
         }
     }
 
+    @Test func signInOnlyBlocksTheVisibleLoginAndKeepsTheExactDraftForANewPreview() async throws {
+        let f = ReviewContactFixture()
+        let draft = try await request(f)
+        let ledger = ReviewSupportLedger(directory: f.dir)
+        var messages: [String] = []
+        for extra in ["<input type=password>", "<input disabled value='other@example.test'>",
+                      "<iframe hidden src='https://idmsa.apple.com/login'></iframe>"] {
+            let p = try await page(draft, html: html(extra: extra))
+            let session = ReviewSupportSession(request: draft, contact: f.contact, ledger: ledger,
+                provider: { _ in "provider" }, identity: { self.identity })
+            defer { session.close() }
+            await session.load(preview: p)
+            if extra.contains("hidden") {
+                #expect(session.phase == .ready)
+                #expect(try await p.browser.evaluateJavaScript("document.querySelector('textarea').value") as? String == body)
+            } else {
+                #expect(session.phase == .needsLogin)
+                messages.append(try #require(session.note))
+                await #expect(throws: ReviewContactError.self) { try await session.send() }
+            }
+            #expect(try await p.browser.evaluateJavaScript("window.clicks") as? Int == 0)
+            #expect(try ledger.receipt(for: draft.deliveryKey).outcome == .notSent)
+        }
+        #expect(Set(messages).count == 2)
+    }
+
     @Test func legacyRoutesRequireMatchingAppAndTopic() async throws {
         let f = ReviewContactFixture()
         let expedite = try await request(f, topic: .expedite)

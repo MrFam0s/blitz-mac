@@ -64,6 +64,9 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
+        // Background sign-in frames do not establish that the contact page
+        // needs a login. Block subframes and check the visible main form.
+        guard frame.isMainFrame else { decisionHandler(.cancel); return }
         let host = url.host ?? ""
         if url.scheme == "https" && (host == "apple.com" || host.hasSuffix(".apple.com")) &&
             (host == "idmsa.apple.com" || host == "account.apple.com" || url.path.contains("/login") ||
@@ -72,9 +75,9 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
-        guard frame.isMainFrame, Self.allowed(url, topic: request.topic, afterClick: clicked),
+        guard Self.allowed(url, topic: request.topic, afterClick: clicked),
               clicked || action.request.httpMethod == "GET" else {
-            if frame.isMainFrame { failed = true }
+            failed = true
             decisionHandler(.cancel)
             return
         }

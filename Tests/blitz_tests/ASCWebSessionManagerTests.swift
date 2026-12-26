@@ -75,6 +75,35 @@ private final class WebAuthFixture {
     #expect(f.presentations == 0 && !f.manager.showAppleIDLogin)
 }
 
+@MainActor @Test func contactLoginStaysWithTheEditorUntilVerifiedOrCancelled() async throws {
+    let f = WebAuthFixture()
+    defer { f.cleanUp() }
+    let asc = f.manager
+    let editor = UUID()
+    asc.openWebAuth(requireDeveloperPortal: true, presenterID: editor)
+    #expect(asc.presentsWebAuth(in: editor))
+    #expect(!asc.presentsWebAuth(in: nil))
+    asc.openWebAuth()
+    asc.dismissWebAuth(in: nil)
+    asc.dismissWebAuth(in: UUID())
+    #expect(asc.presentsWebAuth(in: editor) && asc.webAuthRequiresDeveloperPortal)
+    await #expect(throws: MCPBoundRequestError.self) { try await asc.requestWebAuthForMCP() }
+    asc.dismissWebAuth(in: editor)
+    #expect(!asc.showAppleIDLogin && asc.webAuthPresenterID == nil)
+    #expect(f.saves == 0 && f.exports == 0)
+
+    var session = try #require(f.stored)
+    session.importEvidence = WebAuthFixture.evidence(session, portal: true)
+    asc.openWebAuth(requireDeveloperPortal: true, presenterID: editor)
+    asc.setIrisSession(session)
+    #expect(!asc.showAppleIDLogin && asc.webAuthPresenterID == nil)
+    #expect(f.saves == 1 && f.exports == 1)
+    asc.openWebAuth()
+    asc.dismissWebAuth(in: editor)
+    #expect(asc.presentsWebAuth(in: nil) && !asc.webAuthRequiresDeveloperPortal)
+    asc.dismissWebAuth(in: nil)
+}
+
 @MainActor @Test func webAuthOnlyPromptsForMissingScopeAndKeepsInteractiveOwner() async throws {
     let f = WebAuthFixture()
     defer { f.cleanUp() }

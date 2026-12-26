@@ -32,14 +32,12 @@ struct ReviewContactButton: View {
         .disabled(asc.credentials == nil || asc.app == nil || version.attributes.platform == nil)
         .sheet(item: $presentation) { sheet in
             ReviewContactSheet(contact: sheet.contact, signIn: {
-                presentation = nil
-                Task { @MainActor in
-                    await Task.yield()
-                    asc.openWebAuth(requireDeveloperPortal: true)
-                }
+                asc.openWebAuth(requireDeveloperPortal: true, presenterID: sheet.id)
             }, didReply: {
                 Task { await asc.fetchRejectionFeedback(force: true) }
             })
+            .appleIDLoginSheet(for: asc, presenterID: sheet.id)
+            .onDisappear { asc.dismissWebAuth(in: sheet.id) }
         }
     }
 }
@@ -73,6 +71,7 @@ struct ReviewContactSheet: View {
     @State private var result: ReviewDelivery?
     @State private var confirming = false
     @State private var form: ReviewSupportSession?
+    @State private var loginAfterPreview = false
     @State private var drafts: [String: String] = [:]
     @State private var urgency = ""
     @State private var previousDraft: String?
@@ -171,10 +170,16 @@ struct ReviewContactSheet: View {
             defer { busy = false }
             do { try await load() } catch { self.error = error.localizedDescription }
         }
-        .sheet(item: $form) { session in
+        .sheet(item: $form, onDismiss: {
+            // Keep the editor and its drafts alive. Always open a new preview
+            // after login so the account and submission are checked again.
+            guard loginAfterPreview else { return }
+            loginAfterPreview = false
+            signIn()
+        }) { session in
             ReviewSupportForm(session: session, close: { form = nil }, signIn: {
+                loginAfterPreview = true
                 form = nil
-                signIn()
             })
             .task { await session.load() }
             .onDisappear {

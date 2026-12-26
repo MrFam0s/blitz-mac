@@ -2,6 +2,23 @@
 import SwiftUI
 import WebKit
 
+extension View {
+    @MainActor
+    func appleIDLoginSheet(for asc: ASCManager, presenterID: UUID? = nil) -> some View {
+        let presented = Binding(
+            get: { asc.presentsWebAuth(in: presenterID) },
+            set: { if !$0 { asc.dismissWebAuth(in: presenterID) } }
+        )
+        return sheet(isPresented: presented) {
+            AppleIDLoginSheet(requireDeveloperPortal: asc.webAuthRequiresDeveloperPortal) { session in
+                guard asc.presentsWebAuth(in: presenterID) else { return }
+                asc.setIrisSession(session)
+                Task { await asc.fetchRejectionFeedback(force: true) }
+            }
+        }
+    }
+}
+
 struct AppleIDLoginSheet: View {
     var subtitle: String = L10n.tr("Melde dich bei App Store Connect an, um deinen Apple-Account mit Blitz Neo zu verbinden.")
     var requireDeveloperPortal = false
