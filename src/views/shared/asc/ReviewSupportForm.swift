@@ -79,6 +79,7 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
                 (phase == .needsLogin ? "sign_in_and_open_again" : "inspect_form_or_receipt_do_not_send")]
         if portalLogin != nil { result["nextAction"] = "complete_contact_sign_in_then_reopen" }
         if phase == .ready { result["formId"] = id.uuidString }
+        if phase == .blocked, let issue = page?.issue { result["formIssue"] = issue.rawValue }
         if phase == .previous { result["lastAttempt"] = receipt?.outcome.rawValue }
         return result
     }
@@ -150,7 +151,9 @@ final class ReviewSupportSession: NSObject, ObservableObject, Identifiable, NSWi
             case .account:
                 note = L10n.tr("Das Apple-Konto oder Team im Formular stimmt nicht eindeutig mit der App überein. Prüfe deine Anmeldung.")
                 phase = .needsLogin
-            default: phase = .blocked
+            default:
+                note = web.issue?.explanation
+                phase = .blocked
             }
         } catch {
             phase = (error as? ReviewContactError) == .unavailable ? .needsLogin : .blocked
@@ -276,10 +279,10 @@ struct ReviewSupportForm: View {
                         .onAppear { login.start() }
                         .accessibilityLabel(L10n.tr("Anmeldung für das Kontaktformular"))
                 } else if let page = session.page {
+                    // Keep WebKit mounted while the opaque draft covers the form.
                     ReviewSupportBrowser(page: page)
                         .id(ObjectIdentifier(page))
                         .allowsHitTesting(displayingPage).accessibilityHidden(!displayingPage)
-                        .opacity(displayingPage ? 1 : 0)
                 }
                 if session.portalLogin == nil && !displayingPage {
                     ScrollView {

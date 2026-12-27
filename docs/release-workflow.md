@@ -144,6 +144,8 @@ Safari handoff copies the message and opens another app.
    prove access to this web page. Blitz rechecks the original submission
    on return. Repeat `open` for the checked form ID. Stop if Apple still
    requests a login. Signing in never resumes a send. Keep the preview open.
+   A blocked preview can include a `formIssue` code identifying the failed
+   check, without page contents. Inspect the preview and stop there.
 2. With `ready: true` and the user's explicit approval, repeat the same payload
    with `formId` and `confirm: true` for `send`. Blitz checks the submission,
    provider, text and destination again. Changed text requires another preview.

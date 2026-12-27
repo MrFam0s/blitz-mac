@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.101 (build 129)
+
+- Match Apple Developer contact fields in German and English even when the topic is outside the form. Keep related apps separate and explain which check prevented a preview.
+
 ## 1.0.101 (build 128)
 
 - Finish Apple's sign-in for a review inquiry inside the contact window. Recheck the account and build before displaying the filled draft. Stop if Apple repeats the challenge.

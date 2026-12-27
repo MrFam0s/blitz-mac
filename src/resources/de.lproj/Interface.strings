@@ -20,6 +20,17 @@
 "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut." = "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut.";
 "Versand läuft. Blitz wartet auf Apples Bestätigung …" = "Versand läuft. Blitz wartet auf Apples Bestätigung …";
 "Apple hat den Eingang bestätigt. Fallnummer {0}" = "Apple hat den Eingang bestätigt. Fallnummer {0}";
+"Blitz konnte die Formularseite nicht vollständig lesen. Es wurde nichts gesendet." = "Blitz konnte die Formularseite nicht vollständig lesen. Es wurde nichts gesendet.";
+"Blitz konnte das Thema der Supportanfrage nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte das Thema der Supportanfrage nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte das Konto im Apple-Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte das Konto im Apple-Formular nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte den App-Namen im Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte den App-Namen im Formular nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte die numerische App-ID im Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte die numerische App-ID im Formular nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte die Plattform im Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte die Plattform im Formular nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte den Nachrichtentext oder Betreff nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte den Nachrichtentext oder Betreff nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte das Ziel der Sendetaste nicht bestätigen. Es wurde nichts gesendet." = "Blitz konnte das Ziel der Sendetaste nicht bestätigen. Es wurde nichts gesendet.";
+"Blitz konnte die Formularfelder nicht eindeutig zuordnen. Es wurde nichts gesendet." = "Blitz konnte die Formularfelder nicht eindeutig zuordnen. Es wurde nichts gesendet.";
+"Apple hat die Formularwerte geändert oder noch nicht akzeptiert. Es wurde nichts gesendet." = "Apple hat die Formularwerte geändert oder noch nicht akzeptiert. Es wurde nichts gesendet.";
+"Das Formular zeigt bereits eine Bestätigung. Blitz hat keine neue Anfrage gesendet." = "Das Formular zeigt bereits eine Bestätigung. Blitz hat keine neue Anfrage gesendet.";
 "Blitz konnte das Apple-Formular nicht eindeutig prüfen. Es wurde nichts gesendet." = "Blitz konnte das Apple-Formular nicht eindeutig prüfen. Es wurde nichts gesendet.";
 "Nachricht anzeigen" = "Nachricht anzeigen";
 "Apple-Formular anzeigen" = "Apple-Formular anzeigen";

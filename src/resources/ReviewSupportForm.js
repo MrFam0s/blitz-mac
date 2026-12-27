@@ -9,10 +9,10 @@ const visible = el => {
 };
 const all = (selector, root = document) => Array.from(root.querySelectorAll(selector)).filter(visible);
 const norm = value => String(value || "").replace(/([a-z])([A-Z])/g, "$1 $2")
-    .toLowerCase().replace(/[\s:*\-_./()]+/g, " ").trim();
+    .toLowerCase().replace(/[\s:*\-‐‑–_./()]+/g, " ").trim();
 const title = element => norm(element.innerText || element.value || element.getAttribute("aria-label"));
 const main = document.querySelector("main,[role=main]") || document.body;
-if (!main) return {state: "loading"};
+if (!main || !document.body) return {state: "loading", issue:"page"};
 const evidence = () => {
     const blocks = all("h1,h2,h3,h4,p,[role=status],[role=alert],.confirmation,.success,.case-number", main)
         .filter(el => !el.closest("form,textarea,[contenteditable=true]"));
@@ -29,62 +29,80 @@ const evidence = () => {
 };
 if (action === "receipt") {
     // A redirect, disappearing editor or an echoed question is not a receipt.
-    if (!location.pathname.startsWith("/contact/") || all("textarea,[contenteditable=true]", main).length)
+    if (!location.pathname.startsWith("/contact/") || all("textarea,[contenteditable=true]").length)
         return {state: "unknown"};
     return evidence() || {state: "unknown"};
 }
-if (location.href !== request.url || !["fill","check","send"].includes(action)) return {state: "blocked"};
+if (location.href !== request.url || !["fill","check","send"].includes(action)) return {state: "blocked", issue:"page"};
 if (all("input[type=password]").length ||
     all("iframe", main).some(frame => /^https:\/\/(idmsa|account)\.apple\.com\//i.test(frame.src)))
     return {state: "login"};
-if (evidence()) return {state: "blocked"};
-const fields = all("input,textarea,select", main).filter(el => !["hidden","button","submit","reset"].includes(el.type));
+if (evidence()) return {state: "blocked", issue:"receipt"};
+// Apple may put the selected topic in a separate section before <main>.
+// Keep the exact URL and a visible topic heading, never rely on a path,
+// a link in the navigation or arbitrary words in the message.
+const content = selector => all(selector, document.body).filter(el =>
+    !el.closest("nav,[role=navigation]") && (!el.closest("footer,[role=contentinfo]") || el.closest("form")));
+const headings = content("h1,h2,h3,h4,[role=heading]").map(title);
+const fields = content("input,textarea,select").filter(el =>
+    !["hidden","button","submit","reset"].includes(el.type));
+const labelText = el => {
+    const direct = Array.from(el.childNodes).filter(node => node.nodeType === Node.TEXT_NODE)
+        .map(node => node.textContent).join(" ").trim();
+    return direct || el.innerText;
+};
 const labels = el => {
-    const linked = (el.getAttribute("aria-labelledby") || "").split(" ").map(id => document.getElementById(id)?.innerText);
-    const labelText = x => Array.from(x.childNodes).filter(node => node.nodeType === Node.TEXT_NODE)
-        .map(node => node.textContent).join(" ").trim() || x.innerText;
-    const values = [...Array.from(el.labels || []).map(labelText), ...linked, el.getAttribute("aria-label"),
-        el.placeholder, el.name, el.id];
-    const label = el.parentElement?.querySelector(":scope > label");
-    if (label && (!label.htmlFor || label.htmlFor === el.id)) values.push(label.innerText);
-    if (el.previousElementSibling?.matches("span,p")) values.push(el.previousElementSibling.innerText);
-    return values.filter(Boolean).map(norm);
+    const linked = (el.getAttribute("aria-labelledby") || "").trim().split(/\s+/).filter(Boolean)
+        .map(id => document.getElementById(id)?.innerText);
+    const explicit = [el.getAttribute("aria-label"), ...Array.from(el.labels || []).map(labelText),
+                      ...linked, linked.join(" ")].map(norm).filter(Boolean);
+    // Generic IDs and names on unrelated fields (in particular Related Apps)
+    // must not take precedence over a label attached to another concept.
+    if (explicit.length) return explicit;
+    const adjacent = [el.previousElementSibling, el.nextElementSibling].filter(label =>
+        label?.matches("span,p,label") && (!label.htmlFor || label.htmlFor === el.id) &&
+        !label.querySelector("input,textarea,select") && el.parentElement.querySelectorAll("input,textarea,select").length === 1);
+    const captions = adjacent.map(label => norm(label.innerText)).filter(Boolean);
+    return captions.length ? captions : [el.placeholder, el.name, el.id].map(norm).filter(Boolean);
 };
 const matches = (el, names) => labels(el).some(s => names.includes(s));
 const find = (names, options = fields) => options.filter(el => matches(el, names));
 const canFill = el => !el.disabled && !el.readOnly && el.getAttribute("aria-disabled") !== "true";
 const editable = fields.filter(canFill);
-const headings = all("h1,h2,h3,h4", main).map(title);
 const menu = fields.filter(el => el.tagName === "SELECT" &&
     /^(request an expedited app review|beschleunigte app prüfung beantragen)$/.test(title(el.selectedOptions[0] || el)));
 if (request.topic === "status" && !headings.some(s => ["status der app rezension","status der app prüfung","app review status","status of app review"].includes(s)))
-    return {state: "loading"};
-if (request.topic === "expedite" && menu.length !== 1) return {state: "loading"};
+    return {state: "loading", issue: "topic"};
+if (request.topic === "expedite" && menu.length !== 1) return {state: "loading", issue: "topic"};
 if (request.topic === "clarification" && !headings.some(s => s.includes("support for an app rejection or removal") || s.includes("support für die ablehnung")))
-    return {state: "loading"};
+    return {state: "loading", issue: "topic"};
 
 // Compare the Apple-provided identity locally. Never write into account fields.
 const accounts = fields.filter(el => el.tagName === "INPUT" && el.value.includes("@") &&
     (!canFill(el) || matches(el, ["apple account","apple id","e mail","email","email address","e mail adresse"])));
 if (accounts.length !== 1 || accounts[0].value.trim().toLowerCase() !== request.email.toLowerCase())
-    return {state: accounts.length ? "account" : "loading"};
+    return {state: accounts.length ? "account" : "loading", issue: "account"};
 const organizations = find(["organization","organisation","team","team name","organization name"]);
 if (organizations.length && (!request.team || organizations.length !== 1 ||
-    !organizations[0].value.split(/[^A-Z0-9]+/).includes(request.team))) return {state: "account"};
+    !organizations[0].value.split(/[^A-Z0-9]+/).includes(request.team))) return {state: "account", issue: "account"};
 
-const names = find(["app name","name der app","application name","appname"], editable);
+const inputs = editable.filter(el => el.tagName === "INPUT" && ["text","tel","number","search"].includes(el.type) && el !== accounts[0]);
+const names = find(["app name","name der app","application name","appname"], inputs);
 const ids = find(["apple account der app","apple id der app","apple id of app","apple id of the app",
-    "app apple id","app apple account","apple account of app","app id","adam id","app appleid","appid","apple id"], editable)
-    .filter(el => el !== accounts[0]);
+    "app apple id","app apple account","apple account of app","app id","adam id","app appleid","appid","apple id"], inputs);
 const platforms = fields.filter(el => el.tagName === "SELECT" &&
     (matches(el, ["platform","plattform","select a platform"]) ||
      Array.from(el.options).some(o => ["iOS","macOS"].includes(o.text.trim()))));
 const bodies = find(["message","nachricht","comments","kommentare","your message","ihre nachricht","details",
     "reason","reason for request","additional information"], editable).filter(el => el.tagName === "TEXTAREA");
-const subjects = find(["betreff","subject"], editable);
-if (names.length !== 1 || ids.length > 1 || platforms.length > 1 || bodies.length > 1 || subjects.length > 1)
-    return {state: names.length ? "blocked" : "loading"};
+const subjects = find(["betreff","subject"], inputs);
 const [name] = names, [id] = ids, [platform] = platforms, [body] = bodies;
+for (const [controls, issue] of [[names,"appName"],[ids,"appId"],[platforms,"platform"],[bodies,"message"],[subjects,"subject"]]) {
+    if (controls.length > 1) return {state:"blocked", issue};
+}
+if (!name) return {state:"loading", issue:"appName"};
+if (new Set([...names,...ids,...subjects]).size !== names.length + ids.length + subjects.length)
+    return {state:"blocked", issue:"ambiguous"};
 const set = (el, value) => {
     if (el.value === value) return true;
     const unset = el.value === "" || (el.tagName === "SELECT" &&
@@ -96,7 +114,7 @@ const set = (el, value) => {
     for (const type of ["input","change"]) el.dispatchEvent(new Event(type, {bubbles:true}));
     return el.value === value;
 };
-if (!set(name, request.name)) return {state:"blocked"};
+if (!set(name, request.name)) return {state:"blocked", issue:"appName"};
 
 // Some Apple workflows first search an app. A similar name is never enough.
 const identifiesApp = el => el.getAttribute("data-app-id") === request.appId ||
@@ -106,45 +124,46 @@ const options = all('[role=option],.autocomplete-results li,.typeahead li', main
 if (options.length) {
     const exact = options.filter(el => identifiesApp(el) && el.innerText.includes(request.name));
     if (action !== "fill" || exact.length !== 1 || exact[0].closest("a,button,input,label") ||
-        exact[0].querySelector("a,button,input,label") || name.dataset.blitzSelected) return {state:"blocked"};
+        exact[0].querySelector("a,button,input,label") || name.dataset.blitzSelected) return {state:"blocked", issue:"ambiguous"};
     name.dataset.blitzSelected = "true";
     exact[0].click();
-    return {state:"loading"};
+    return {state:"loading", issue:"appId"};
 }
-if (id && !set(id, request.appId)) return {state:"blocked"};
+if (id && !set(id, request.appId)) return {state:"blocked", issue:"appId"};
 if (!id && (request.topic === "status" ||
     ![name, ...all("[data-app-id],[data-adam-id]", main)].some(el => identifiesApp(el) &&
-        (el === name || el.innerText.includes(request.name))))) return {state:"loading"};
-if (!platform) return {state:"loading"};
+        (el === name || el.innerText.includes(request.name))))) return {state:"loading", issue:"appId"};
+if (!platform) return {state:"loading", issue:"platform"};
 const supported = Array.from(platform.options).filter(o => !o.disabled && o.text.trim() === request.platform);
-if (supported.length !== 1 || !set(platform, supported[0].value)) return {state:"blocked"};
-if (!body) return {state:"loading"};
-if (subjects.length && !set(subjects[0], request.subject)) return {state:"blocked"};
-if (!set(body, request.body)) return {state:"blocked"};
+if (!supported.length) return {state:"loading", issue:"platform"};
+if (supported.length !== 1 || !set(platform, supported[0].value)) return {state:"blocked", issue:"platform"};
+if (!body) return {state:"loading", issue:"message"};
 
-const buttons = all("button,input[type=submit],[role=button]", main).filter(el =>
+const buttons = content("button,input[type=submit],[role=button]").filter(el =>
     ["nachricht senden","send message","send","senden","submit","absenden"].includes(title(el)));
-if (buttons.length !== 1) return {state:"loading"};
+if (buttons.length !== 1) return {state:buttons.length ? "blocked" : "loading", issue:"button"};
 const button = buttons[0];
 const form = button.form || button.closest("form");
-if ([name,id,platform,body,...subjects].filter(Boolean).some(el => (el.form || el.closest("form")) !== form))
-    return {state:"blocked"};
+if ([name,id,platform,body,...subjects,...accounts,...organizations].filter(Boolean).some(el => (el.form || el.closest("form")) !== form))
+    return {state:"blocked", issue:"destination"};
 const safeAction = path => {
     const url = new URL(path || location.href, document.baseURI);
     return url.origin === location.origin && url.pathname.startsWith("/contact/") && !url.username && !url.password;
 };
 if (button.type === "reset" || !safeAction(form?.getAttribute("action")) || !safeAction(button.getAttribute("formaction")) ||
     button.closest("a") || (form?.target && form.target !== "_self") || button.hasAttribute("formtarget"))
-    return {state:"blocked"};
+    return {state:"blocked", issue:"destination"};
 const known = [name, id, platform, body, ...subjects, ...accounts, ...organizations, ...menu];
 for (const el of editable) {
     if (known.includes(el) || (el.form || el.closest("form")) !== form) continue;
-    if (el.required || (["radio","checkbox"].includes(el.type) ? el.checked : el.value !== "")) return {state:"blocked"};
+    if (el.required || (["radio","checkbox"].includes(el.type) ? el.checked : el.value !== "")) return {state:"blocked", issue:"extraField"};
 }
+if (subjects.length && !set(subjects[0], request.subject)) return {state:"blocked", issue:"subject"};
+if (!set(body, request.body)) return {state:"blocked", issue:"message"};
 if (!canFill(button) || all(":invalid,[aria-invalid=true],[contenteditable=true]", form || main).length)
-    return {state:"loading"};
+    return {state:"loading", issue:"validation"};
 if (!known.filter(Boolean).every(el => el.isConnected) || name.value !== request.name || (id && id.value !== request.appId) ||
-    platform.selectedOptions[0]?.text.trim() !== request.platform || body.value !== request.body) return {state:"blocked"};
+    platform.selectedOptions[0]?.text.trim() !== request.platform || body.value !== request.body) return {state:"blocked", issue:"changed"};
 if (action === "send") {
     if (window.__blitzContactClicked) return {state:"blocked"};
     window.__blitzContactClicked = true;
