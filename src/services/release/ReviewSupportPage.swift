@@ -5,6 +5,28 @@ import WebKit
 @MainActor
 final class ReviewSupportPage: NSObject, WKNavigationDelegate {
     enum Result: String { case loading, ready, blocked, login, account, clicked, confirmed, unknown }
+    // Only fixed codes leave the page. Never forward field values or exception text.
+    enum Issue: String {
+        case page, script, topic, account, appName, appId, platform, message, subject
+        case ambiguous, button, destination, extraField, changed, validation, receipt
+
+        var explanation: String {
+            switch self {
+            case .page, .script: L10n.tr("Blitz konnte die Formularseite nicht vollständig lesen. Es wurde nichts gesendet.")
+            case .topic: L10n.tr("Blitz konnte das Thema der Supportanfrage nicht bestätigen. Es wurde nichts gesendet.")
+            case .account: L10n.tr("Blitz konnte das Konto im Apple-Formular nicht bestätigen. Es wurde nichts gesendet.")
+            case .appName: L10n.tr("Blitz konnte den App-Namen im Formular nicht bestätigen. Es wurde nichts gesendet.")
+            case .appId: L10n.tr("Blitz konnte die numerische App-ID im Formular nicht bestätigen. Es wurde nichts gesendet.")
+            case .platform: L10n.tr("Blitz konnte die Plattform im Formular nicht bestätigen. Es wurde nichts gesendet.")
+            case .message, .subject: L10n.tr("Blitz konnte den Nachrichtentext oder Betreff nicht bestätigen. Es wurde nichts gesendet.")
+            case .button, .destination: L10n.tr("Blitz konnte das Ziel der Sendetaste nicht bestätigen. Es wurde nichts gesendet.")
+            case .ambiguous, .extraField: L10n.tr("Blitz konnte die Formularfelder nicht eindeutig zuordnen. Es wurde nichts gesendet.")
+            case .changed, .validation: L10n.tr("Apple hat die Formularwerte geändert oder noch nicht akzeptiert. Es wurde nichts gesendet.")
+            case .receipt: L10n.tr("Das Formular zeigt bereits eine Bestätigung. Blitz hat keine neue Anfrage gesendet.")
+            }
+        }
+    }
+    private(set) var issue: Issue?
     struct Observation {
         let state: Result
         var caseId: String?
@@ -25,6 +47,8 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = testingStore ?? ASCWebLoginStoreIdentity.websiteStore()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // The native message preview covers this view while Apple's form loads.
+        config.preferences.inactiveSchedulingPolicy = .none
         // Allow scrolling Apple's preview, but never a second interactive
         // submit path (including keyboard activation) outside Blitz's guard.
         config.userContentController.addUserScript(WKUserScript(source: """
@@ -93,10 +117,12 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
     /// The script is synchronous. WebKit's IPC can still stall, so bound the
     /// callback too. A missing callback after dispatch never means "not sent".
     private func evaluate(_ action: String) async -> Observation {
+        issue = .page
         guard !closed, let url = browser.url, let script = Self.script,
               Self.allowed(url, topic: request.topic, afterClick: action == "receipt") else {
             return .init(state: .blocked)
         }
+        issue = .script
         let info = request.submission
         let data = ["url": request.topic.contactURL.absoluteString, "topic": request.topic.rawValue,
                     "email": identity.email, "team": identity.team ?? "", "name": info.appName,
@@ -120,6 +146,7 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
                     continuation.resume(returning: Observation(state: .unknown))
                     return
                 }
+                self.issue = object["issue"].flatMap(Issue.init(rawValue:))
                 continuation.resume(returning: Observation(state: state, caseId: object["caseId"]))
             }
         }
@@ -138,7 +165,7 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
         while !closed && !clicked && ContinuousClock.now < deadline {
             try Task.checkCancellation()
             if login { return .login }
-            if failed { return .blocked }
+            if failed { issue = .page; return .blocked }
             if !browser.isLoading, browser.url != nil {
                 let observation = await evaluate("fill")
                 switch observation.state {
@@ -152,6 +179,7 @@ final class ReviewSupportPage: NSObject, WKNavigationDelegate {
             }
             try await Task.sleep(for: .milliseconds(300))
         }
+        if issue == nil { issue = .page }
         return .blocked
     }
 

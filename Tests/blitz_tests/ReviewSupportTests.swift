@@ -59,6 +59,112 @@ struct ReviewSupportTests {
         return p
     }
 
+    // The topic, account controls, form labels and optional related apps
+    // are separate elements on the status page, not one wrapping label.
+    private func statusPage(german: Bool = true) -> String {
+        """
+        <!doctype html><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'none'">
+        <nav><button>Search</button></nav>
+        <section><h3>\(german ? "Status der App-Rezension" : "App Review Status")</h3></section>
+        <main><h2>\(german ? "Senden Sie uns eine Nachricht." : "Send us a message.")</h2>
+        <form>
+        <input aria-label="Name" value="Test User" disabled>
+        <input aria-label="Apple Account" value="tester@example.invalid" disabled>
+        <div><input id="f1" placeholder=" "><span>\(german ? "Name der App:" : "App Name")</span></div>
+        <div><input id="f2" inputmode="numeric" aria-labelledby="id-label required">
+        <span id="id-label">\(german ? "Apple Account der App" : "Apple ID of App")</span><span id="required">*</span></div>
+        <div><input id="related" name="appId"><label for="related">\(german ? "Verwandte Apps" : "Related Apps")</label></div>
+        <select aria-label="\(german ? "Plattform:" : "Platform")">
+        <option value="0" disabled selected>\(german ? "Auswählen" : "Select")</option>
+        <option value="1">iOS</option><option value="2">macOS</option></select>
+        <div><textarea id="f3" placeholder=" "></textarea><span>\(german ? "Nachricht:" : "Message")</span></div>
+        <button type="submit">\(german ? "Nachricht senden" : "Send Message")</button>
+        </form></main>
+        <script>
+        window.clicks = 0;
+        document.querySelector("form").onsubmit = e => { e.preventDefault(); window.clicks++ };
+        </script>
+        """
+    }
+
+    @Test func statusFormUsesVisibleTopicAndExplicitLabelsWithRelatedApps() async throws {
+        for german in [true, false] {
+            let f = ReviewContactFixture()
+            f.targetPlatform = "MAC_OS"
+            f.platform = "MAC_OS"
+            f.buildPlatform = "MAC_OS"
+            let draft = try await request(f)
+            let p = try await page(draft, html: statusPage(german: german))
+            defer { p.close() }
+            try #require(try await p.fill(timeout: .seconds(2)) == .ready)
+            #expect(await p.matches())
+            let fields = try await p.browser.evaluateJavaScript("""
+              [f1.value, f2.value, related.value, document.querySelector('select').value, f3.value,
+               document.querySelector('[aria-label="Apple Account"]').value, String(window.clicks)]
+              """) as? [String]
+            #expect(fields == ["Example", "12", "", "2", body, identity.email, "0"])
+        }
+    }
+
+    @Test func delayedControlsAreRecheckedAndNeverAutoSent() async throws {
+        let f = ReviewContactFixture()
+        let draft = try await request(f)
+        let markup = statusPage().replacingOccurrences(of: "</script>", with: """
+            const field = document.getElementById("f3");
+            field.remove();
+            setTimeout(() => {
+                const label = document.querySelector("form div:last-of-type span");
+                label.before(field);
+            }, 350);
+            </script>
+            """)
+        let p = try await page(draft, html: markup)
+        defer { p.close() }
+        try #require(try await p.fill(timeout: .seconds(3)) == .ready)
+        #expect(p.issue == nil)
+        #expect(try await p.browser.evaluateJavaScript("document.querySelector('textarea').value") as? String == body)
+        #expect(try await p.browser.evaluateJavaScript("window.clicks") as? Int == 0)
+    }
+
+    @Test func ambiguousStatusFormsExplainTheBlockWithoutExposingFieldValues() async throws {
+        let f = ReviewContactFixture()
+        let draft = try await request(f)
+        let markup = statusPage().replacingOccurrences(of: "</form>", with: "<input aria-label='App Name' value='unrelated'></form>")
+        let p = try await page(draft, html: markup)
+        let session = ReviewSupportSession(request: draft, contact: f.contact, ledger: .init(directory: f.dir),
+            provider: { _ in "provider" }, identity: { self.identity })
+        defer { session.close() }
+        await session.load(preview: p)
+        #expect(session.phase == .blocked)
+        let result = session.openResult()
+        #expect(result["formIssue"] as? String == "appName")
+        #expect(result["formId"] == nil)
+        #expect(session.note == ReviewSupportPage.Issue.appName.explanation)
+        await #expect(throws: ReviewContactError.self) { _ = try await session.send() }
+        #expect(try await p.browser.evaluateJavaScript("window.clicks") as? Int == 0)
+        #expect(try await p.browser.evaluateJavaScript("document.getElementById('f3').value") as? String == "")
+    }
+
+    @Test func unrelatedTopicAndCompetingIdentifiersDoNotAuthorizeFilling() async throws {
+        let f = ReviewContactFixture()
+        let draft = try await request(f)
+        for (markup, issue) in [
+            (statusPage().replacingOccurrences(of: "<section>", with: "<section hidden>"), ReviewSupportPage.Issue.topic),
+            (statusPage().replacingOccurrences(of: "<form>", with: "<form action='https://example.invalid/'>"), .destination),
+            (statusPage().replacingOccurrences(of: "<section>", with: "<section role='navigation'>"), .topic),
+            (statusPage().replacingOccurrences(of: "</form>", with: "<input aria-label='App ID'></form>"), .appId),
+            (statusPage().replacingOccurrences(of: "id=\"f2\"", with: "id=\"f2\" value=\"99\""), .appId)
+        ] {
+            let p = try await page(draft, html: markup)
+            defer { p.close() }
+            #expect(try await p.fill(timeout: .milliseconds(500)) == .blocked)
+            #expect(p.issue == issue)
+            #expect(try await p.browser.evaluateJavaScript("document.getElementById('f3').value") as? String == "")
+            #expect(try await p.browser.evaluateJavaScript("window.clicks") as? Int == 0)
+        }
+    }
+
     @Test func webKitFillsBothLanguagesAndRechecksExactFieldsBeforeOneClick() async throws {
         for german in [true, false] {
             let f = ReviewContactFixture()

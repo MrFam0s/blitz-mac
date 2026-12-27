@@ -20,6 +20,17 @@
 "Bitte bestätige das passende Apple-Konto in Blitz und öffne das Formular erneut." = "Confirm the matching Apple Account in Blitz, then reopen the form.";
 "Versand läuft. Blitz wartet auf Apples Bestätigung …" = "Sending request. Waiting for Apple’s confirmation…";
 "Apple hat den Eingang bestätigt. Fallnummer {0}" = "Apple confirmed receipt. Case number {0}";
+"Blitz konnte die Formularseite nicht vollständig lesen. Es wurde nichts gesendet." = "Blitz could not read the entire form page. Nothing was sent.";
+"Blitz konnte das Thema der Supportanfrage nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the support topic. Nothing was sent.";
+"Blitz konnte das Konto im Apple-Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the account on the Apple form. Nothing was sent.";
+"Blitz konnte den App-Namen im Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the app name on the form. Nothing was sent.";
+"Blitz konnte die numerische App-ID im Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the numeric app ID on the form. Nothing was sent.";
+"Blitz konnte die Plattform im Formular nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the platform on the form. Nothing was sent.";
+"Blitz konnte den Nachrichtentext oder Betreff nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the message or subject. Nothing was sent.";
+"Blitz konnte das Ziel der Sendetaste nicht bestätigen. Es wurde nichts gesendet." = "Blitz could not verify the send button’s destination. Nothing was sent.";
+"Blitz konnte die Formularfelder nicht eindeutig zuordnen. Es wurde nichts gesendet." = "Blitz could not uniquely match the form fields. Nothing was sent.";
+"Apple hat die Formularwerte geändert oder noch nicht akzeptiert. Es wurde nichts gesendet." = "Apple changed the form values or has not accepted them yet. Nothing was sent.";
+"Das Formular zeigt bereits eine Bestätigung. Blitz hat keine neue Anfrage gesendet." = "The form already shows a confirmation. Blitz did not send a new request.";
 "Blitz konnte das Apple-Formular nicht eindeutig prüfen. Es wurde nichts gesendet." = "Blitz couldn’t verify Apple’s form. Nothing was sent.";
 "Nachricht anzeigen" = "Show message";
 "Apple-Formular anzeigen" = "Show Apple form";
