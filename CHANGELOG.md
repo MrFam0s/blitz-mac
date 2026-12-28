@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.101 (build 130)
+
+- Hover over an App Store Connect and local version difference to see recent project changes. Click for full Git history, including documentation and project settings.
+- Remember source revisions for Blitz archives and match uploaded IPA and PKG files by digest. Distinguish exact Apple build matches from estimates and uncommitted changes.
+
 ## 1.0.101 (build 129)
 
 - Match Apple Developer contact fields in German and English even when the topic is outside the form. Keep related apps separate and explain which check prevented a preview.

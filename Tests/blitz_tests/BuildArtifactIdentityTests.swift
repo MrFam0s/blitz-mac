@@ -25,6 +25,18 @@ private func existingArtifactBuild(number: String, version: String, platform: St
     return try JSONDecoder().decode(ASCBuild.self, from: data)
 }
 
+@Test func sourceReceiptDistinguishesHelperBuildIDFromUploadIDAndConflicts() throws {
+    let output = #"{"uploadId":"reservation","fileId":"file","uploaded":true,"buildId":"processed"}"#
+    let receipt = try BuildPipelineService.validatedBuildUploadCLIResult(from: output)
+    let metadata = try BuildArtifactMetadata.fromPlist(artifactPlist(), platform: .iOS)
+    let build = try existingArtifactBuild(number: metadata.buildNumber, version: metadata.shortVersion, platform: "IOS")
+    #expect(MCPExecutor.sourceBuildID(returned: receipt.buildId, observed: nil, appID: "app-1", metadata: metadata) == "processed")
+    #expect(MCPExecutor.sourceBuildID(returned: nil, observed: nil, appID: "app-1", metadata: metadata) == nil)
+    #expect(MCPExecutor.sourceBuildID(returned: "conflict", observed: build, appID: "app-1", metadata: metadata) == nil)
+    #expect(MCPExecutor.sourceBuildID(returned: nil, observed: build, appID: "app-1", metadata: metadata) == build.id)
+    #expect(MCPExecutor.sourceBuildID(returned: build.id, observed: build, appID: "other", metadata: metadata) == nil)
+}
+
 @Test func artifactMetadataPreservesRealEncryptionAndBundleCase() throws {
     let yes = try BuildArtifactMetadata.fromPlist(artifactPlist(), platform: .iOS)
     let no = try BuildArtifactMetadata.fromPlist(artifactPlist(encryption: false), platform: .iOS)

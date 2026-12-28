@@ -206,6 +206,7 @@ struct DashboardAppCaption {
     let statuses: [DashboardAppStatus]
     let version: DashboardVersionInfo?
     let comparison: DashboardVersionComparison?
+    var history: DashboardBuildHistory?
 
     init(platform: String, statuses: [DashboardAppStatus], version: DashboardVersionInfo?,
          localVersion: DashboardVersionInfo? = nil) {
@@ -233,6 +234,9 @@ struct DashboardAppCaption {
             statusLine(platform)
             if let comparison {
                 DashboardVersionLabel(comparison: comparison)
+                    .anchorPreference(key: HistoryAnchor.self, value: .bounds) { bounds in
+                        history.map { [HistoryAnchor.Target(history: $0, bounds: bounds)] } ?? []
+                    }
             } else if let versionTitle {
                 Text(verbatim: versionTitle).monospacedDigit().foregroundStyle(.secondary)
             }
@@ -282,7 +286,16 @@ struct DashboardAppCaptions: View {
 }
 
 extension DashboardAppRow {
-    func dashboardCaptions(primary: DashboardAppStatus, localVersions: [String: DashboardVersionInfo] = [:]) -> [DashboardAppCaption] {
+    func dashboardCaptions(primary: DashboardAppStatus, localVersions: [String: DashboardVersionInfo] = [:],
+                           requests: [String: DashboardLocalVersionRequest] = [:]) -> [DashboardAppCaption] {
+        func linked(_ caption: DashboardAppCaption, _ code: String) -> DashboardAppCaption {
+            guard let comparison = caption.comparison, let appID = ascAppId, let request = requests[code],
+                  request.platform?.ascPlatformValue == code, request.bundleID == bundleId else { return caption }
+            var result = caption
+            result.history = DashboardBuildHistory(project: request, appID: appID, store: comparison.store, local: comparison.local)
+            return result
+        }
+
         let codes = DashboardPlatformPresentation.orderedCodes(platformCodes)
         let versions = primary == .unknown ? nil : status?.versionsByPlatform
         if codes.count > 1, let versions, let summaries = status?.platformSummaries {
@@ -296,17 +309,17 @@ extension DashboardAppRow {
                 case "UNPUBLISHED": state = .draft
                 default: state = .unknown
                 }
-                return DashboardAppCaption(platform: DashboardPlatformPresentation.name(code),
+                return linked(DashboardAppCaption(platform: DashboardPlatformPresentation.name(code),
                     statuses: dashboardStatuses(primary: state), version: versions[code],
-                    localVersion: state == .unknown ? nil : localVersions[code])
+                    localVersion: state == .unknown ? nil : localVersions[code]), code)
             }
         }
         let code = codes.first ?? "UNKNOWN"
         let local = localVersions[code]
         let version = source == .localOnly ? local : versions?[code]
-        return [DashboardAppCaption(platform: DashboardPlatformPresentation.title(codes),
+        return [linked(DashboardAppCaption(platform: DashboardPlatformPresentation.title(codes),
             statuses: dashboardStatuses(primary: primary), version: version,
-            localVersion: source == .asc && codes.count == 1 ? local : nil)]
+            localVersion: source == .asc && codes.count == 1 ? local : nil), code)]
     }
 
     func dashboardStatuses(primary: DashboardAppStatus) -> [DashboardAppStatus] {

@@ -452,7 +452,7 @@ extension MCPExecutor {
         do {
             try await requireCurrentPipelineTarget(target)
             let result = try await BuildPipelineService().buildIPA(
-                projectPath: target.project.path, bundleId: target.bundleID, accountKey: target.accountKey, teamId: target.teamID,
+                projectPath: target.project.path, bundleId: target.bundleID, appID: target.appID, accountKey: target.accountKey, teamId: target.teamID,
                 scheme: scheme, configuration: configuration, platform: target.platform,
                 destination: target.project.selectedReleaseTarget?.buildSettings?.destination,
                 onProgress: { message in
@@ -472,6 +472,16 @@ extension MCPExecutor {
             await finishPipelineUI(target)
             return mcpText("Error building artifact: \(error.localizedDescription)")
         }
+    }
+
+    static func sourceBuildID(returned: String?, observed: ASCBuild?, appID: String,
+                              metadata: BuildArtifactMetadata) -> String? {
+        guard let observed else { return returned }
+        guard returned == nil || returned == observed.id,
+              observed.attributes.version == metadata.buildNumber,
+              observed.matchesRelease(appId: appID, versionString: metadata.shortVersion, platform: metadata.platform)
+        else { return nil }
+        return observed.id
     }
 
     func executeUploadToTestFlight(_ args: [String: Any]) async throws -> [String: Any] {
@@ -556,6 +566,14 @@ extension MCPExecutor {
             let buildState = observedBuild?.attributes.processingState ?? "UNKNOWN"
             let failed = uploadState.uppercased() == "FAILED" || ["INVALID", "FAILED"].contains(buildState.uppercased())
             let validated = buildState.uppercased() == "VALID"
+            if !failed && result.uploadCommitted {
+                // An upload reservation ID is not a build ID. The helper can return
+                // the latter even when the caller skips the processing wait.
+                let buildID = Self.sourceBuildID(returned: result.buildID, observed: observedBuild,
+                    appID: target.appID, metadata: metadata)
+                try? BuildSourceHistory().uploaded(appID: target.appID, metadata: metadata, snapshot: snapshot,
+                    uploadID: result.uploadId, buildID: buildID)
+            }
             var followUpError = observation.error
             var attachedVersionID: String?
             if !failed, validated, let build = observedBuild {

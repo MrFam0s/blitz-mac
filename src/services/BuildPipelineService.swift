@@ -740,6 +740,7 @@ actor BuildPipelineService {
     func buildIPA(
         projectPath: String,
         bundleId: String,
+        appID: String,
         accountKey: String,
         teamId: String,
         scheme: String?,
@@ -868,6 +869,8 @@ actor BuildPipelineService {
             "archive"
         ]
 
+        let git = ProjectGit(path: projectPath)
+        let before = try? await git.snapshot()
         let archiveOutput = ProcessOutputCollector()
         let managed = ProcessRunner.stream(
             "xcodebuild",
@@ -901,6 +904,7 @@ actor BuildPipelineService {
                 stderr: stderrSummary.isEmpty ? "Archive failed with exit code \(managed.process.terminationStatus)" : stderrSummary
             )
         }
+        let after = try? await git.snapshot()
         emit("Archive succeeded: \(archivePath)")
 
         // Generate ExportOptions.plist
@@ -1014,6 +1018,12 @@ actor BuildPipelineService {
         let artifactMetadata = try await BuildArtifactMetadata.read(artifactURL: artifactURL, platform: platform)
         try artifactMetadata.validateExportMatchesArchive(archiveMetadata)
         emit("Verified \(artifactMetadata.shortVersion) (\(artifactMetadata.buildNumber)) in archive and exported artifact.")
+        if let source = try? BuildSourceHistory().exported(appID: appID, metadata: artifactMetadata,
+                artifact: artifactURL, before: before, after: after) {
+            emit("Recorded source revision \(source.commit) (dirty: \(source.dirty)).")
+        } else {
+            emit("No stable Git revision recorded for this export.")
+        }
         emit("\(expectedExt.uppercased()) exported: \(artifactURL.path)")
 
         return BuildResult(
@@ -1027,6 +1037,7 @@ actor BuildPipelineService {
 
     struct HelperBuildUploadResult: Decodable {
         let uploadId: String
+        let buildId: String?
         let fileId: String
         let fileName: String?
         let fileSize: Int64?
@@ -1034,6 +1045,7 @@ actor BuildPipelineService {
     }
 
     struct UploadResult {
+        let buildID: String?
         let buildVersion: String?
         let processingState: String?
         let uploadId: String?
@@ -1174,6 +1186,7 @@ actor BuildPipelineService {
 
             emit("Upload committed in App Store Connect.")
             return UploadResult(
+                buildID: helperResult.buildId?.isEmpty == false ? helperResult.buildId : nil,
                 buildVersion: nil,
                 processingState: skipPolling ? "UPLOAD_COMMITTED" : nil,
                 uploadId: helperResult.uploadId,

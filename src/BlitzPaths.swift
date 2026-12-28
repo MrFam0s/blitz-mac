@@ -10,6 +10,9 @@ enum BlitzPaths {
             .appendingPathComponent(".blitz")
     }
 
+    /// Local artifact receipts. No Git credentials, project paths or commit subjects.
+    static var buildHistory: URL { root.appendingPathComponent("build-history") }
+
     /// Projects directory: ~/.blitz/projects/
     static var projects: URL { root.appendingPathComponent("projects") }
 

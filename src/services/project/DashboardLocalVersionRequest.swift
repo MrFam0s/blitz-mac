@@ -37,25 +37,29 @@ struct DashboardLocalVersionRequest: Hashable, Sendable {
             guard !Task.isCancelled else { break }
             let apps = XcodeProjectDiscovery.applicationConfigurations(in: URL(fileURLWithPath: path), readVersionSettings: true)
             for request in group {
-                let matches = apps.filter { app in
-                    guard app.configuration == request.configuration, app.concreteBundleIdentifier == request.bundleID else { return false }
-                    guard let platform = request.platform else { return true }
-                    return ProjectReleaseTargetDiscovery.platforms(app.settings).contains(platform)
-                }
-                guard matches.count == 1, let app = matches.first, !app.hasUnresolvedTargetBase else { continue }
-                func literal(_ key: String) -> String? {
-                    guard !app.settings.keys.contains(where: { $0.hasPrefix(key + "[") }) else { return nil }
-                    if let number = app.settings[key] as? Double, let integer = Int(exactly: number), integer >= 0 {
-                        return String(integer)
-                    }
-                    guard let value = app.settings[key] as? String,
-                          value.range(of: #"^[0-9]+(\.[0-9]+)*$"#, options: .regularExpression) != nil else { return nil }
-                    return value
-                }
-                result[request] = DashboardVersionInfo(version: literal("MARKETING_VERSION"),
-                    buildNumber: literal("CURRENT_PROJECT_VERSION"))
+                result[request] = request.version(in: apps)
             }
         }
         return result
+    }
+
+    func version(in apps: [XcodeProjectDiscovery.ApplicationConfiguration]) -> DashboardVersionInfo? {
+        let matches = apps.filter { app in
+            guard app.configuration == configuration, app.concreteBundleIdentifier == bundleID else { return false }
+            guard let platform = platform else { return true }
+            return ProjectReleaseTargetDiscovery.platforms(app.settings).contains(platform)
+        }
+        guard matches.count == 1, let app = matches.first, !app.hasUnresolvedTargetBase else { return nil }
+        func literal(_ key: String) -> String? {
+            guard !app.settings.keys.contains(where: { $0.hasPrefix(key + "[") }) else { return nil }
+            if let number = app.settings[key] as? Double, let integer = Int(exactly: number), integer >= 0 {
+                return String(integer)
+            }
+            guard let value = app.settings[key] as? String,
+                  value.range(of: #"^[0-9]+(\.[0-9]+)*$"#, options: .regularExpression) != nil else { return nil }
+            return value
+        }
+        return DashboardVersionInfo(version: literal("MARKETING_VERSION"),
+            buildNumber: literal("CURRENT_PROJECT_VERSION"))
     }
 }

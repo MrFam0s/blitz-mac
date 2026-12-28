@@ -342,6 +342,21 @@ scope. Wait for that exact build to become usable, then prepare the exact versio
 and attach the verified build using ASC's explicit-ID commands. `asc release stage`
 prepares without submitting; inspect its local help before use.
 
+For Git history in the dashboard, prefer Blitz's `app_store_build` with the
+verified project/target and `app_store_upload` with that exact export where
+compatible with the requested workflow. Blitz records the archive revision and
+matches the uploaded bytes. A captured upload ID alone does not identify a build.
+For the bundled ASC CLI's `xcode archive --project` in a committed Git checkout,
+use `--source-provenance --output json`. Preserve the JSON output of archive,
+export and `builds upload` as `archive.json`, `export.json` and `upload.json` in
+one new, Git-excluded project directory
+`.blitz/build-history/APPID-PLATFORM-BUILDNUMBER-UNIQUE/` (use the actual
+numeric app ID, `IOS` or `MAC_OS`, build number and a fresh UUID). Use the same
+archive path and the exact exported file. Do not mix receipts, redirect stderr
+into JSON, infer an old artifact's revision from today's HEAD, change a workspace
+to a project or repeat an upload to obtain history. Workspace or prebuilt inputs
+without a verifiable source revision can remain unassigned.
+
 Keep the private release report/state under the project's `.blitz/` directory and
 exclude it from Git. Record source/artifact evidence, checks, exact IDs, changelog
 sources, allowed changes and blockers, never credentials or demo passwords.
