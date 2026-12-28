@@ -143,6 +143,11 @@ private struct DashboardAppObservation: Codable {
                 // Older caches have no build baseline. Filling it for the first
                 // time must not move every app to the top of the date sort.
                 if previous.versionsByPlatform == nil { previous.versionsByPlatform = status.versionsByPlatform }
+                for (platform, value) in status.versionsByPlatform ?? [:] {
+                    if previous.versionsByPlatform?[platform]?.buildID == nil {
+                        previous.versionsByPlatform?[platform]?.buildID = value.buildID
+                    }
+                }
                 if previous != status { changed = true }
             }
             self.status = status

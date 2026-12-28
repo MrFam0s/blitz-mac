@@ -75,6 +75,17 @@ enum XcodeProjectDiscovery {
         return legacyConfigurations(document, projectURL: projectURL, readVersionSettings: readVersionSettings)
     }
 
+    /// Parse only the tracked definition at a Git tag. Reading the current
+    /// working tree's xcconfig or Info.plist here could match the wrong build.
+    static func historicalConfigurations(data: Data, projectURL: URL, modern: Bool) -> [ApplicationConfiguration] {
+        if modern, let document = decodeModernProject(data: data) {
+            return modernConfigurations(document, projectURL: projectURL)
+        }
+        guard !modern, let document = try? PropertyListSerialization.propertyList(from: data, format: nil)
+                as? [String: Any] else { return [] }
+        return legacyConfigurations(document, projectURL: projectURL, readVersionSettings: false)
+    }
+
     /// Foundation parses Xcode's comments and trailing commas without rewriting
     /// strings (which can themselves contain comment markers or commas).
     static func decodeModernProject(at url: URL) -> [String: Any]? {

@@ -181,7 +181,13 @@ import Testing
     await restored.refresh(for: "account", accountKey: "account", service: fetcher, projects: [], force: true)
     #expect(restored.appRows.first?.lastChangedAt == nil)
     now = now.addingTimeInterval(60)
+    fetcher.versions[0].attachedBuildID = "existing-build"
+    await restored.refresh(for: "account", accountKey: "account", service: fetcher, projects: [], force: true)
+    #expect(restored.appRows.first?.lastChangedAt == nil)
+    #expect(restored.appRows.first?.status?.versionsByPlatform?["IOS"]?.buildID == "existing-build")
+    now = now.addingTimeInterval(60)
     fetcher.versions[0].attachedBuildNumber = "47"
+    fetcher.versions[0].attachedBuildID = "new-build"
     await restored.refresh(for: "account", accountKey: "account", service: fetcher, projects: [], force: true)
     #expect(restored.appRows.first?.status?.versionsByPlatform?["IOS"]?.buildNumber == "47")
     #expect(restored.appRows.first?.lastChangedAt == now)

@@ -34,6 +34,7 @@ import Testing
     }
     let versions = try await service.fetchDashboardVersions(appId: "123")
     #expect(versions.map(\.attachedBuildNumber) == ["41", nil, nil, nil, "007"])
+    #expect(versions.map(\.attachedBuildID) == ["selected", nil, nil, nil, "mac-build"])
     let status = ASCDashboardProjectStatus(versions: versions.filter { $0.attributes.platform != nil }, availability: .available)
     let row = DashboardAppRow(id: "example", bundleId: "example", name: "App", source: .asc,
         ascAppId: "123", linkedProjectId: nil, status: status, iconURL: nil, platformCodes: ["IOS", "MAC_OS"])
@@ -41,6 +42,15 @@ import Testing
     #expect(captions.map(\.platform) == ["macOS", "iOS"])
     #expect(captions.map(\.statuses) == [[.pendingReview], [.live]])
     #expect(captions.map { $0.version?.buildNumber } == ["007", "41"])
+    let ios = DashboardLocalVersionRequest(path: "/phone", bundleID: "example", platform: .iOS, configuration: "Release")
+    let mac = DashboardLocalVersionRequest(path: "/mac", bundleID: "example", platform: .macOS, configuration: "Release")
+    let local = try #require(DashboardVersionInfo(version: "1.0", buildNumber: "42"))
+    let linked = row.dashboardCaptions(primary: .live, localVersions: ["IOS": local, "MAC_OS": local],
+        requests: ["IOS": ios, "MAC_OS": mac])
+    #expect(linked.map { $0.history?.project.path } == ["/mac", "/phone"])
+    #expect(linked.map { $0.history?.store.buildID } == ["mac-build", "selected"])
+    let missing = row.dashboardCaptions(primary: .live, localVersions: ["IOS": local], requests: ["IOS": mac])
+    #expect(missing.allSatisfy { $0.history == nil })
     #expect(row.dashboardCaptions(primary: .unknown).allSatisfy { $0.version == nil })
     for language in ["de", "en"] {
         L10n.$overrideLanguage.withValue(language) {

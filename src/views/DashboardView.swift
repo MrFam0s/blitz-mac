@@ -227,7 +227,7 @@ struct DashboardView: View {
                             Section {
                                 ForEach(section.rows) { row in
                                     let local = scan.requests[row.id]?.compactMapValues { localVersions[$0] } ?? [:]
-                                    appCard(row: row, local: local)
+                                    appCard(row: row, local: local, requests: scan.requests[row.id] ?? [:])
                                 }
                             } header: {
                                 HStack(spacing: 10) {
@@ -375,14 +375,15 @@ struct DashboardView: View {
     // MARK: - App Card
 
     @ViewBuilder
-    private func appCard(row: DashboardAppRow, local: [String: DashboardVersionInfo]) -> some View {
+    private func appCard(row: DashboardAppRow, local: [String: DashboardVersionInfo],
+                         requests: [String: DashboardLocalVersionRequest]) -> some View {
         let isSelected = row.projectLinks?.contains(where: {
             $0.projectId == appState.activeProjectId && $0.targetId == appState.activeProject?.selectedReleaseTarget?.id
         }) ?? (row.linkedProjectId != nil && row.linkedProjectId == appState.activeProjectId)
         let project = row.linkedProjectId.flatMap { id in projects.first(where: { $0.id == id }) }
 
         let status = DashboardAppOrdering.status(for: row, unavailableStatusBundleIDs: dashboardSummary.unavailableStatusBundleIDs)
-        let captions = row.dashboardCaptions(primary: status, localVersions: local)
+        let captions = row.dashboardCaptions(primary: status, localVersions: local, requests: requests)
         let caption = captions.map(\.description).joined(separator: "\n")
         let platformHelp = row.dashboardPlatformHelp(includeStatuses: status != .unknown && captions.count == 1)
         let details = [caption, platformHelp, sortField == .modified ? row.dashboardDateHelp : nil]
@@ -413,6 +414,7 @@ struct DashboardView: View {
         }
         .help([row.name, row.bundleId, caption, platformHelp, row.dashboardDateHelp]
             .compactMap { $0 }.joined(separator: "\n"))
+        .dashboardHistoryTargets()
     }
 
     private func appCardContent(row: DashboardAppRow, project: Project?, captions: [DashboardAppCaption]) -> some View {

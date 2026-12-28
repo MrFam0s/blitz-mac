@@ -1,10 +1,13 @@
 import Foundation
 
-struct DashboardVersionInfo: Codable, Equatable, Sendable {
+struct DashboardVersionInfo: Codable, Hashable, Sendable {
     let version: String
     let buildNumber: String?
 
-    init?(version: String?, buildNumber: String?) {
+    var buildID: String? = nil
+
+    init?(version: String?, buildNumber: String?, buildID: String? = nil) {
+        self.buildID = buildID
         guard let version = version?.trimmingCharacters(in: .whitespacesAndNewlines), !version.isEmpty else { return nil }
         self.version = version
         let build = buildNumber?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,7 +103,7 @@ struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
         versionsByPlatform = [:]
         if let platform = platforms.keys.first, let selected = actionable ?? published ?? sortedVersions.first {
             versionsByPlatform?[platform] = DashboardVersionInfo(
-                version: selected.attributes.versionString, buildNumber: selected.attachedBuildNumber)
+                version: selected.attributes.versionString, buildNumber: selected.attachedBuildNumber, buildID: selected.attachedBuildID)
         }
     }
 }

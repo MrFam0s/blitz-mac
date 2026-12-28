@@ -57,6 +57,7 @@ private struct DashboardVersionPage: Decodable {
             if let ref = version.relationships?.build?.data, ref.type == "builds", !ref.id.isEmpty,
                let matches = builds[ref.id], matches.count == 1 {
                 result.attachedBuildNumber = matches.first?.attributes?.version
+                result.attachedBuildID = ref.id
             }
             return result
         }
