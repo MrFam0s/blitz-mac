@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.101 (build 131)
+
+- Show committed changes since the last verified App Store submission for each platform. Keep the preview hidden for drafts, uncertain matches and empty comparisons. Show a short notice when the store is ahead.
+- Recognize earlier project release reports and keep the comparison fixed while loading more commits.
+
 ## 1.0.101 (build 130)
 
 - Hover over an App Store Connect and local version difference to see recent project changes. Click for full Git history, including documentation and project settings.

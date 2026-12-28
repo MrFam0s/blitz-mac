@@ -2,6 +2,18 @@ import Foundation
 import Testing
 @testable import Blitz
 
+private extension DashboardBuildHistory.Result {
+    var range: DashboardBuildHistory.Range? {
+        guard case let .changes(range) = self else { return nil }
+        return range
+    }
+
+    var isUnavailable: Bool {
+        guard case .unavailable = self else { return false }
+        return !showsPreview
+    }
+}
+
 @Suite struct DashboardBuildHistoryTests {
     private struct Fixture {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("Build History " + UUID().uuidString)
@@ -55,6 +67,33 @@ import Testing
             try JSONEncoder().encode(records).write(to: docs.appendingPathComponent("blitz-builds.json"))
         }
 
+        @discardableResult
+        func write(_ value: String, to path: String) throws -> URL {
+            let url = repo.appendingPathComponent(".blitz").appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(value.utf8).write(to: url)
+            return url
+        }
+
+        func legacy(_ commit: String, snapshot: Bool = false) -> String {
+            let target = #""target":{"appId":"123","bundleId":"org.example.App","platform":"IOS","buildId":"matched"}"#
+            let status = #""submissionId":"sent","submissionState":"WAITING_FOR_REVIEW","appleState":"IN_REVIEW""#
+            if snapshot {
+                return """
+                {\(target),\(status),"stage":"submitted","submittedDate":820104681.67,
+                 "marketingVersion":"1.2","buildNumber":"63","buildId":"matched",
+                 "source":{"revision":"\(commit)","dirty":true,"unrelatedChanges":["AGENTS.md"]},
+                 "storeReadback":{"buildId":"matched","state":"WAITING_FOR_REVIEW"}}
+                """
+            }
+            return """
+            {\(target),\(status),"submittedDate":"2026-12-21T12:30:34.272Z","state":"submitted",
+             "version":"1.2","buildNumber":"63","sourceCommit":"\(commit)",
+             "upload":{"uploaded":true,"buildId":"matched"},
+             "package":{"CFBundleIdentifier":"org.example.App","CFBundleVersion":"63","CFBundleShortVersionString":"1.2"}}
+            """
+        }
+
         var metadata: BuildArtifactMetadata {
             .init(bundleID: "org.example.App", shortVersion: "1.10", buildNumber: "63", platform: .iOS,
                 usesNonExemptEncryption: false)
@@ -72,16 +111,124 @@ import Testing
         try await f.commit("New work", ["Fix.swift": "after build"])
         try Data("pending".utf8).write(to: f.repo.appendingPathComponent("draft.swift"))
         let result = try await f.request().load(history: f.history)
-        #expect(result.confidence == .confirmed)
-        #expect(result.changes.commits.map(\.kind) == [.app, .supporting, .documentation])
-        #expect(result.changes.commits.first?.subject == "Select books · Wörter")
-        #expect(result.newer?.commits.map(\.subject) == ["New work"])
-        #expect(result.changedFiles == 1)
+        let range = try #require(result.range)
+        #expect(result.showsPreview)
+        #expect(range.base == base)
+        #expect(range.commits.map(\.kind) == [.app, .app, .supporting, .documentation])
+        #expect(range.commits.prefix(2).map(\.subject) == ["New work", "Select books · Wörter"])
+        #expect(!range.commits.contains { $0.id == base })
         try await f.run(["add", "draft.swift"])
         try Data("more".utf8).write(to: f.repo.appendingPathComponent("App.swift"))
         let refreshed = try await f.request().load(history: f.history)
-        #expect(refreshed.changedFiles == 2)
-        #expect(refreshed.changes.commits == result.changes.commits)
+        #expect(refreshed.range?.commits == range.commits)
+    }
+
+    @Test func olderLocalProjectGetsANoticeAndNoCommits() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        for request in [f.request(number: "1", version: "2.0"), f.request(number: "72", version: "1.10")] {
+            let result = try await request.load(history: f.history)
+            guard case .storeAhead = result else {
+                Issue.record("Expected an Apple-ahead notice")
+                continue
+            }
+            #expect(result.showsPreview)
+            #expect(result.range == nil)
+        }
+        let same = try await f.request(number: "071", version: "1.10.0").load(history: f.history)
+        #expect(same.isUnavailable)
+    }
+
+    @Test func anEmptyRangeDoesNotOpenOnHover() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let only = try await f.commit("Submitted")
+        try f.publish([f.record(only)])
+        let result = try await f.request().load(history: f.history)
+        #expect(result.range?.commits.isEmpty == true)
+        #expect(!result.showsPreview)
+    }
+
+    @Test func olderReleaseReceiptsStartAfterTheSubmittedCommit() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        try await f.commit("Even older")
+        let released = try await f.commit("Previously submitted", ["App.swift":"release"])
+        let new = try await f.commit("New icon", ["Icon.png":"new"])
+        let path = "store-1.2-63/release-record.json"
+        let report = f.legacy(released)
+        try f.write(report, to: path)
+        let result = try await f.request().load(history: f.history)
+        #expect(result.range?.commits.map(\.id) == [new])
+        for (field, replacement) in [
+            ("org.example.App","org.example.Other"), ("IOS","MAC_OS"), ("123","999"),
+            ("matched","another"), ("\"uploaded\":true","\"uploaded\":false"),
+            ("WAITING_FOR_REVIEW","READY_FOR_REVIEW"), ("IN_REVIEW","PREPARE_FOR_SUBMISSION"),
+            ("2026-12-21T12:30:34.272Z",""), ("\"CFBundleVersion\":\"63\"","\"CFBundleVersion\":\"44\""),
+            ("\"state\":\"submitted\"","\"state\":\"submitted\",\"dirty\":true"),
+            (released,"--all"), ("\"state\":\"submitted\"","\"state\":\"pending\"")
+        ] {
+            try f.write(report.replacingOccurrences(of: field, with: replacement), to: path)
+            let mismatch = try await f.request().load(history: f.history)
+            #expect(mismatch.isUnavailable)
+        }
+        try f.write(report, to: path)
+        try f.publish([f.record(new)])
+        let conflicting = try await f.request().load(history: f.history)
+        #expect(conflicting.isUnavailable)
+    }
+
+    @Test func structuredReleaseReportChecksChangesAndStoreReadback() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let base = try await f.commit("Submitted")
+        let next = try await f.commit("New code", ["App.swift":"new"])
+        let report = f.legacy(base, snapshot: true)
+        let path = "release-1.2-63.json"
+        try f.write(report, to: path)
+        let valid = try await f.request().load(history: f.history)
+        #expect(valid.range?.commits.map(\.id) == [next])
+        for bad in [report.replacingOccurrences(of: "AGENTS.md", with: "App.swift"),
+                    report.replacingOccurrences(of: "\"AGENTS.md\"", with: ""),
+                    report.replacingOccurrences(of: "\"buildId\":\"matched\",\"state\"", with: "\"buildId\":\"wrong\",\"state\"")] {
+            try f.write(bad, to: path)
+            let rejected = try await f.request().load(history: f.history)
+            #expect(rejected.isUnavailable)
+        }
+    }
+
+    @Test func reportsWithoutNumbersRequireHistoricalXcodeSettings() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let project = "App.xcodeproj/project.xcproj"
+        let json = """
+        {"configurations":["Release"],"targets":[{"name":"App","product-type":"application",
+          "build-settings":{"PRODUCT_BUNDLE_IDENTIFIER":"org.example.App","SDKROOT":"iphoneos",
+          "MARKETING_VERSION":"1.2","CURRENT_PROJECT_VERSION":"63"}}]}
+        """
+        let base = try await f.commit("Submitted", [project: json])
+        let next = try await f.commit("Next build", [project: json.replacingOccurrences(of: "63", with: "64")])
+        let path = "release-1.2/release-report.json"
+        let report = f.legacy(base, snapshot: true)
+            .replacingOccurrences(of: #""marketingVersion":"1.2","buildNumber":"63","#, with: "")
+        try f.write(report, to: path)
+        let result = try await f.request().load(history: f.history)
+        #expect(result.range?.commits.map(\.id) == [next])
+        try f.write(report.replacingOccurrences(of: base, with: next), to: path)
+        let mismatch = try await f.request().load(history: f.history)
+        #expect(mismatch.isUnavailable)
+    }
+
+    @Test func legacySubmissionLookupDoesNotFollowSymlinks() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let base = try await f.commit("Submitted")
+        try await f.commit("Change", ["App.swift":"new"])
+        let report = try f.write(f.legacy(base), to: "other/release-record.json")
+        let dir = f.repo.appendingPathComponent(".blitz/store-1.2-63")
+        try FileManager.default.createSymbolicLink(at: dir, withDestinationURL: report.deletingLastPathComponent())
+        let result = try await f.request().load(history: f.history)
+        #expect(result.isUnavailable)
     }
 
     @Test func unverifiedIDsBranchesAndConflictsNeverInventAnExactRange() async throws {
@@ -93,20 +240,18 @@ import Testing
         for query in [f.request(app: "999"), f.request(number: nil), f.request(platform: .macOS),
                       f.request(buildID: "wrong", version: "1.10"), f.request(buildID: nil)] {
             let result = try await query.load(history: f.history)
-            #expect(result.confidence == .unknown)
-            #expect(result.changes.commits.count == 2)
+            #expect(result.isUnavailable)
         }
         try f.publish([f.record(head), f.record(base)])
         let conflict = try await f.request().load(history: f.history)
-        #expect(conflict.confidence == .unknown)
+        #expect(conflict.isUnavailable)
         try f.publish([f.record("--all")])
         let invalid = try await f.request().load(history: f.history)
-        #expect(invalid.confidence == .unknown)
+        #expect(invalid.isUnavailable)
         try f.publish([f.record(head)])
         try await f.run(["checkout", "-q", "--detach", base])
         let ahead = try await f.request().load(history: f.history)
-        #expect(ahead.confidence == .unknown)
-        #expect(ahead.changes.commits.map(\.id) == [base])
+        #expect(ahead.isUnavailable)
     }
 
     @Test func uploadUsesArtifactContentAndNeverUploadTimeHead() async throws {
@@ -125,15 +270,15 @@ import Testing
         try Data("replaced".utf8).write(to: f.artifact)
         try f.history.uploaded(appID: "123", metadata: f.metadata, snapshot: f.artifact, uploadID: "first", buildID: "matched")
         let unmatched = try await f.request().load(history: f.history)
-        #expect(unmatched.confidence == .unknown)
+        #expect(unmatched.isUnavailable)
         try f.history.uploaded(appID: "123", metadata: f.metadata, snapshot: copy, uploadID: "second", buildID: "matched")
         let result = try await f.request().load(history: f.history)
-        #expect(result.confidence == .confirmed)
-        #expect(result.changes.base == base)
-        #expect(result.changes.commits.map(\.id) == [later.commit])
+        #expect(result.showsPreview)
+        #expect(result.range?.base == base)
+        #expect(result.range?.commits.map(\.id) == [later.commit])
     }
 
-    @Test func pendingUploadAndDirtySourceAreOnlyEstimates() async throws {
+    @Test func pendingUploadAndDirtySourceNeverShowCommits() async throws {
         let f = try await Fixture()
         defer { f.cleanUp() }
         try await f.commit("One")
@@ -142,14 +287,13 @@ import Testing
         try f.history.exported(appID: "123", metadata: f.metadata, artifact: f.artifact, before: snapshot, after: snapshot)
         try f.history.uploaded(appID: "123", metadata: f.metadata, snapshot: f.artifact, uploadID: "upload", buildID: nil)
         let pending = try await f.request(version: "1.10").load(history: f.history)
-        #expect(pending.confidence == .estimated)
+        #expect(pending.isUnavailable)
         try f.history.uploaded(appID: "123", metadata: f.metadata, snapshot: f.artifact, uploadID: "upload", buildID: "matched")
         let dirty = try await f.request().load(history: f.history)
-        #expect(dirty.confidence == .estimated)
-        #expect(dirty.changes.commits.isEmpty)
+        #expect(dirty.isUnavailable)
     }
 
-    @Test func versionTagRequiresAppConfigurationAndBuildMatch() async throws {
+    @Test func evenAnExactVersionTagAloneCannotProveSubmission() async throws {
         let f = try await Fixture()
         defer { f.cleanUp() }
         let json = """
@@ -161,12 +305,11 @@ import Testing
         try await f.run(["tag", "v1.2"])
         try await f.commit("New build", ["App.swift": "new"])
         let result = try await f.request(number: "21").load(history: f.history)
-        #expect(result.confidence == .estimated)
-        #expect(result.changes.commits.map(\.subject) == ["New build"])
+        #expect(result.isUnavailable)
         let wrong = try await f.request().load(history: f.history)
-        #expect(wrong.confidence == .unknown)
+        #expect(wrong.isUnavailable)
         let otherPlatform = try await f.request(number: "21", platform: .macOS).load(history: f.history)
-        #expect(otherPlatform.confidence == .unknown)
+        #expect(otherPlatform.isUnavailable)
     }
 
     @Test func cliReceiptsAreScopedAndNeverTreatedAsArtifactDigests() async throws {
@@ -184,28 +327,28 @@ import Testing
         try Data(export.utf8).write(to: dir.appendingPathComponent("export.json"))
         try Data(upload.utf8).write(to: dir.appendingPathComponent("upload.json"))
         let bound = try await f.request().load(history: f.history)
-        #expect(bound.confidence == .estimated)
-        #expect(bound.changes.base == base)
+        #expect(bound.isUnavailable)
         let reservation = try await f.request(buildID: "reservation").load(history: f.history)
-        #expect(reservation.confidence == .unknown)
+        #expect(reservation.isUnavailable)
         try Data(upload.replacingOccurrences(of: "App.ipa", with: "Other.ipa").utf8)
             .write(to: dir.appendingPathComponent("upload.json"))
         let wrong = try await f.request().load(history: f.history)
-        #expect(wrong.confidence == .unknown)
+        #expect(wrong.isUnavailable)
     }
 
     @Test func paginationKeepsTheOriginalHeadAndProjectScope() async throws {
         let f = try await Fixture()
         defer { f.cleanUp() }
-        let one = try await f.commit("Release")
+        let base = try await f.commit("Release")
+        let one = try await f.commit("First change", ["New.swift":"first"])
         let two = try await f.commit("Next", ["App.swift": "next"])
         let three = try await f.commit("Last", ["App.swift": "last"])
         let log = ProjectCommitLog(pageSize: 2)
-        let first = try await log.page(git: f.git, base: nil, head: three, offset: 0)
+        let first = try await log.page(git: f.git, base: base, head: three, offset: 0)
         #expect(first.hasMore)
         #expect(first.commits.map(\.id) == [three, two])
         try await f.commit("Made while viewing", ["New.swift": "after"])
-        let next = try await log.page(git: f.git, base: nil, head: three, offset: 2)
+        let next = try await log.page(git: f.git, base: base, head: three, offset: 2)
         #expect(!next.hasMore)
         #expect(next.commits.map(\.id) == [one])
     }

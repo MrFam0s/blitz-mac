@@ -1,42 +1,56 @@
 # Git history on the dashboard
 
-Hover over the version line when the linked Xcode app and the selected App Store
-Connect version or build differ. Click the line to keep the full history open.
-The rest of the card still opens the project. Each platform uses its own link.
+Hover over a differing version line to see up to five recent commits affecting
+app files since the last confirmed App Store submission for that platform.
+Click the line for all commits in that comparison, including changes to
+documentation, project settings, tests, tooling and store metadata. The rest
+of the card opens the project as usual. The categories come from file paths.
+A mixed commit stays visible even if its title sounds cosmetic.
 
-The preview shows up to five recent commit subjects that touch potential app
-files. The full view also includes documentation, project settings, tests,
-tooling and store metadata. These groups are based on file paths. They cannot
-tell whether a change affects users. Mixed changes stay visible. The view
-shows the current page count with a plus sign when more commits are available.
-Uncommitted changes and commits after a known local build are listed separately.
-
-Blitz reads Git locally on demand. No GitHub token or network request is needed.
-It retains a small in-memory cache of immutable commit ranges. The dashboard
-always uses the build attached to the displayed store version, even if a more
-recent TestFlight build exists.
+- When the version and build match, the card keeps its usual help.
+- A newer App Store version or build gets a short notice. Versions are compared
+  numerically before build numbers, which can restart with a new version.
+- For a newer local project, Blitz needs a submitted store version and an
+  exact match between its Apple build ID and a Git commit. The comparison
+  excludes that commit and includes subsequent committed work through the
+  current checkout. Each page uses the same two revisions.
+- Uncommitted files stay out of both views. A TestFlight upload or a draft
+  awaiting submission never advances the baseline. A draft can still appear
+  on a card without an earlier submission.
+- Missing, conflicting or unconfirmed evidence leaves the hover preview
+  hidden. Click a differing submitted version for a short explanation. An
+  empty comparison also stays hidden.
 
 ## Matching a build
 
-Blitz checks the Git revision before and after archiving. A verified IPA or PKG
-export gets a private receipt under `~/.blitz/build-history/`. On upload Blitz
-matches the exact bytes by SHA-256 and records the Apple build ID when available.
-The upload reservation ID alone is insufficient. Files chosen outside the
-pipeline are never assigned the current revision simply because they were
-uploaded from that checkout.
+Blitz reads Git locally on demand. The comparison requires the selected
+platform's App Review or distribution state, the Apple app ID, bundle ID,
+platform, build number, Apple build ID and a unique ancestor of the local
+commit. The selected store version and the binary marketing version can differ.
+A version tag, an upload reservation, an estimated match or an unverified
+checkout is insufficient. A failed dashboard refresh suppresses comparisons
+for the affected apps.
 
-A clean, unique match uses the Apple app ID, bundle ID, platform, build number,
-build ID and commit ancestry. The store draft and binary marketing versions can
-differ. A dirty checkout, an export without confirmed upload or a project tag
-whose historical app configuration matches the version and build can give an
-**estimate**. An unresolved comparison shows recent local history instead.
-Missing Git or incomplete history never prevents a release.
+Blitz records the Git revision before and after archiving. A verified IPA or
+PKG export gets a private receipt under `~/.blitz/build-history/`. During
+upload Blitz matches the exported bytes by SHA-256 and records the Apple build
+ID when available. Prebuilt files retain their original source identity.
+
+Older projects can contain release records in `.blitz/store-V-B/release-record.json`,
+`.blitz/release-V-B.json` or `.blitz/release-V[-B]/release-report.json`, where V
+and B represent the store version and build number. Blitz checks the target,
+submission date, state, build identity and source commit. Reports missing
+version fields require matching historical Xcode settings. A dirty checkout
+is excluded unless the report explicitly lists only root-level agent
+instructions (`AGENTS.md` or `CLAUDE.md`) as unrelated changes. Reading a
+report never changes any project or App Store data.
 
 The bundled `blitz-release` skill describes how to retain the official CLI's
 `xcode archive --project --source-provenance`, export and upload JSON in a
 separate, Git-ignored `.blitz/build-history/APPID-PLATFORM-BUILDNUMBER-UNIQUE/`
-directory per run. These provide estimates because the CLI receipts lack the
-Blitz export-to-upload digest check. Do not mix receipts or repeat uploads.
+directory per run. These receipts can detect a conflict. They require separate
+confirmation to establish a comparison because they lack the Blitz digest
+check. Do not mix receipts or repeat uploads.
 
 ## Historical records
 

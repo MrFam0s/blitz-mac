@@ -155,11 +155,13 @@ struct DashboardVersionComparison {
     let store: DashboardVersionInfo
     let local: DashboardVersionInfo
 
-    var versionChanged: Bool { local.version != store.version }
+    var versionChanged: Bool {
+        local.version != store.version && BuildArtifactMetadata.compareNumbers(local.version, store.version) != .orderedSame
+    }
     var buildChanged: Bool {
         // A missing relationship or an unresolved Xcode variable is not a mismatch.
         guard let localBuild = local.buildNumber, let storeBuild = store.buildNumber else { return false }
-        return localBuild != storeBuild
+        return localBuild != storeBuild && BuildArtifactMetadata.compareNumbers(localBuild, storeBuild) != .orderedSame
     }
 
     init?(store: DashboardVersionInfo?, local: DashboardVersionInfo?) {
@@ -289,7 +291,8 @@ extension DashboardAppRow {
     func dashboardCaptions(primary: DashboardAppStatus, localVersions: [String: DashboardVersionInfo] = [:],
                            requests: [String: DashboardLocalVersionRequest] = [:]) -> [DashboardAppCaption] {
         func linked(_ caption: DashboardAppCaption, _ code: String) -> DashboardAppCaption {
-            guard let comparison = caption.comparison, let appID = ascAppId, let request = requests[code],
+            guard source == .asc, status?.submittedPlatforms?.contains(code) == true,
+                  let comparison = caption.comparison, let appID = ascAppId, let request = requests[code],
                   request.platform?.ascPlatformValue == code, request.bundleID == bundleId else { return caption }
             var result = caption
             result.history = DashboardBuildHistory(project: request, appID: appID, store: comparison.store, local: comparison.local)

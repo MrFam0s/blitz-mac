@@ -137,7 +137,7 @@ struct ProjectCommit: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Only immutable Git ranges are cached. HEAD, the work tree and build
+/// Only immutable, bounded Git ranges are cached. HEAD and build
 /// receipts are reread on each hover. More pages are loaded on demand.
 actor ProjectCommitLog {
     static let shared = ProjectCommitLog()
@@ -154,11 +154,11 @@ actor ProjectCommitLog {
     }
     private var cache: [Key: Page] = [:]
 
-    func page(git: ProjectGit, base: String?, head: String, offset: Int) async throws -> Page {
-        guard ProjectGit.validCommit(head), base.map(ProjectGit.validCommit) ?? true, offset >= 0 else {
+    func page(git: ProjectGit, base: String, head: String, offset: Int) async throws -> Page {
+        guard ProjectGit.validCommit(head), ProjectGit.validCommit(base), offset >= 0 else {
             throw ProjectGit.Failure.incomplete
         }
-        let range = base.map { $0 + ".." + head } ?? head
+        let range = base + ".." + head
         let key = Key(root: git.root, range: range, offset: offset)
         if let page = cache[key] { return page }
         let text = try await git.run(["log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
