@@ -6,6 +6,15 @@ struct DashboardVersionInfo: Codable, Hashable, Sendable {
 
     var buildID: String? = nil
 
+    /// A new marketing version can restart build numbering. Only compare
+    /// build numbers within the same numeric version.
+    func compared(to other: Self) -> ComparisonResult? {
+        guard let versionOrder = BuildArtifactMetadata.compareNumbers(version, other.version) else { return nil }
+        guard versionOrder == .orderedSame else { return versionOrder }
+        guard let buildNumber, let otherNumber = other.buildNumber else { return nil }
+        return BuildArtifactMetadata.compareNumbers(buildNumber, otherNumber)
+    }
+
     init?(version: String?, buildNumber: String?, buildID: String? = nil) {
         self.buildID = buildID
         guard let version = version?.trimmingCharacters(in: .whitespacesAndNewlines), !version.isEmpty else { return nil }
@@ -22,6 +31,9 @@ struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
     let storeAvailability: ASCStoreAvailability?
     var platformSummaries: [String: String]? = nil
     var versionsByPlatform: [String: DashboardVersionInfo]? = nil
+    // An attached binary alone can belong to TestFlight or an unsent draft.
+    // Unknown in old caches until the next successful status read.
+    var submittedPlatforms: Set<String>? = nil
 
     /// Cache only language-independent codes. Older snapshots stored these
     /// system-owned labels in German or English; translate them at display time
@@ -65,6 +77,7 @@ struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
         if platforms.count > 1 {
             let byPlatform = platforms.mapValues { ASCDashboardProjectStatus(versions: $0, availability: availability) }
             versionsByPlatform = byPlatform.compactMapValues { $0.versionsByPlatform?.values.first }
+            submittedPlatforms = Set(byPlatform.values.flatMap { $0.submittedPlatforms ?? [] })
             platformSummaries = byPlatform.mapValues { status in
                 if status.isRejected { return "REJECTED" }
                 if status.isPendingReview { return "IN_REVIEW" }
@@ -101,7 +114,12 @@ struct ASCDashboardProjectStatus: Codable, Sendable, Equatable {
         // Use the very version behind the visible status. An unsubmitted
         // draft must never supply the numbers for a live or removed version.
         versionsByPlatform = [:]
+        submittedPlatforms = []
         if let platform = platforms.keys.first, let selected = actionable ?? published ?? sortedVersions.first {
+            let state = ASCReleaseStatus.normalize(selected.attributes.effectiveState)
+            if ASCReleaseStatus.hasAppReviewEvidence(state) {
+                submittedPlatforms?.insert(platform)
+            }
             versionsByPlatform?[platform] = DashboardVersionInfo(
                 version: selected.attributes.versionString, buildNumber: selected.attachedBuildNumber, buildID: selected.attachedBuildID)
         }
@@ -183,6 +201,13 @@ enum ASCReleaseStatus {
         "METADATA_REJECTED",
         "REJECTED",
     ]
+
+    /// Only states reached through App Review qualify as a comparison baseline.
+    /// READY_FOR_REVIEW and PREPARE_FOR_SUBMISSION can already have an attached build.
+    static func hasAppReviewEvidence(_ state: String) -> Bool {
+        publishedStates.contains(state) || pendingReviewStates.contains(state) ||
+            state == "REJECTED" || state == "METADATA_REJECTED"
+    }
 
     static let editableStates: Set<String> = Set([
         "DEVELOPER_REJECTED",

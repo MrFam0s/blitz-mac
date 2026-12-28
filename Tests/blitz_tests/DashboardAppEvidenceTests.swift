@@ -174,6 +174,7 @@ import Testing
     var observations = try #require(snapshot["observations"] as? [String: [String: Any]])
     var status = try #require(observations["app"]?["status"] as? [String: Any])
     status.removeValue(forKey: "versionsByPlatform")
+    status.removeValue(forKey: "submittedPlatforms")
     observations["app"]?["status"] = status
     snapshot["observations"] = observations
     try JSONSerialization.data(withJSONObject: snapshot).write(to: file)

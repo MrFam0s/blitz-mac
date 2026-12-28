@@ -29,6 +29,7 @@ extension View {
 
 private struct HistoryTrigger: View {
     let request: DashboardBuildHistory
+    @State private var preview: DashboardBuildHistory.Result?
     @State private var hovering = false
     @State private var inside = false
     @State private var presented = false
@@ -49,17 +50,27 @@ private struct HistoryTrigger: View {
             guard hovering || presented else { return }
             if hovering {
                 try? await Task.sleep(for: .milliseconds(350))
-                if !Task.isCancelled && hovering { presented = true }
+                // Resolve before showing anything. Unknown ranges leave the
+                // ordinary row help in place. A click can explain why.
+                guard !Task.isCancelled, hovering, !presented,
+                      let value = try? await request.load(), value.showsPreview,
+                      !Task.isCancelled, hovering, !presented else { return }
+                preview = value
+                presented = true
             } else if !inside {
                 try? await Task.sleep(for: .milliseconds(350))
                 if !Task.isCancelled && !expanded && !hovering && !inside { presented = false }
             }
         }
         .onChange(of: presented) { _, visible in
-            if !visible { expanded = false; inside = false }
+            if !visible {
+                expanded = false
+                inside = false
+                preview = nil
+            }
         }
         .popover(isPresented: $presented, arrowEdge: .bottom) {
-            DashboardHistoryView(request: request, expanded: $expanded)
+            DashboardHistoryView(request: request, expanded: $expanded, result: preview)
                 .contentShape(Rectangle())
                 .onHover { inside = $0 }
         }
@@ -110,51 +121,49 @@ struct DashboardHistoryView: View {
     }
 
     private var title: String {
-        if result?.confidence == .confirmed, let build = request.store.buildNumber {
-            if result?.newer != nil, let local = request.local.buildNumber {
-                return L10n.tr("Änderungen von Build \(build) bis \(local)")
-            }
-            return L10n.tr("Änderungen seit Build \(build)")
+        switch result {
+        case .storeAhead:
+            return L10n.tr("Neuerer Stand bei Apple")
+        case .changes:
+            return L10n.tr("Seit der Einreichung von Build \(request.store.buildNumber ?? "—")")
+        default:
+            return L10n.tr("Versionsvergleich")
         }
-        return L10n.tr("Lokaler Git-Verlauf")
     }
 
-    @ViewBuilder private func content(_ result: DashboardBuildHistory.Result) -> some View {
-        let range = result.changes
+    @ViewBuilder private func content(_ value: DashboardBuildHistory.Result) -> some View {
+        switch value {
+        case .storeAhead:
+            let apple = request.store
+            let local = request.local
+            let submittedVersion = "\(apple.version) (\(apple.buildNumber ?? "—"))"
+            let localVersion = "\(local.version) (\(local.buildNumber ?? "—"))"
+            Text(L10n.tr("Eingereicht \(submittedVersion) · Lokal \(localVersion)"))
+                .foregroundStyle(.secondary)
+        case .unavailable:
+            Text(L10n.tr("Der eingereichte Build lässt sich keinem lokalen Commit sicher zuordnen."))
+                .foregroundStyle(.secondary)
+        case let .changes(range):
+            if range.commits.isEmpty {
+                Text(L10n.tr("Keine neuen Commits seit dieser Einreichung.")).foregroundStyle(.secondary)
+            } else {
+                changes(range)
+            }
+        }
+    }
+
+    @ViewBuilder private func changes(_ range: DashboardBuildHistory.Range) -> some View {
         let app = range.commits.filter { $0.kind == .app }
         let count = range.commits.count
         let total = String(count) + (range.hasMore ? "+" : "")
-        VStack(alignment: .leading, spacing: 5) {
-            if result.confidence == .unknown {
-                Text(L10n.tr("Der ASC-Build ist keinem Commit eindeutig zugeordnet. Hier siehst du die letzten lokalen Änderungen."))
-            } else if result.confidence == .estimated {
-                Text(L10n.tr("Geschätzter Vergleich ab \(String(range.base?.prefix(8) ?? "")). Die Zuordnung zum ASC-Build ist nicht bestätigt."))
-            }
-            if count > 0 {
-                Text(count == 1 ? L10n.tr("1 Commit") : L10n.tr("\(total) Commits · \(app.count) mit App-Dateien"))
-            }
-            if let newer = result.newer, newer.hasMore || newer.commits.contains(where: { $0.kind != .documentation }) {
-                Text(L10n.tr("Commits nach dem lokalen Build · \(newer.commits.count)\(newer.hasMore ? "+" : "")"))
-            }
-            if result.changedFiles > 0 {
-                let label = result.onlyDocumentation ? L10n.tr("Offene Änderungen · \(result.changedFiles) (nur Dokumentation)")
-                    : L10n.tr("Offene Änderungen · \(result.changedFiles)")
-                Label(label, systemImage: "pencil")
-            }
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
+        Text(count == 1 ? L10n.tr("1 Commit") : L10n.tr("\(total) Commits · \(app.count) mit App-Dateien"))
+            .font(.callout).foregroundStyle(.secondary)
         if expanded {
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if let newer = result.newer, !newer.commits.isEmpty {
-                        Text(L10n.tr("Nach dem lokalen Build")).font(.headline)
-                        entries(newer, newer: true)
-                        Divider()
-                        Text(L10n.tr("Bis zum lokalen Build")).font(.headline)
-                    }
-                    entries(range, newer: false)
+                    ForEach(range.commits) { entry($0) }
+                    if range.hasMore { loadMore(range) }
                     if pageError {
                         Text(L10n.tr("Weitere Commits konnten nicht geladen werden.")).foregroundStyle(.secondary)
                     }
@@ -162,44 +171,32 @@ struct DashboardHistoryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 10)
             }
-            .frame(height: 340)
+            .frame(height: min(340, CGFloat(count) * 90))
             .textSelection(.enabled)
         } else {
-            if let newer = result.newer, let latest = newer.commits.first(where: { $0.kind == .app }) {
-                Text(L10n.tr("Nach dem lokalen Build")).font(.headline)
-                entry(latest)
-                Divider()
-            }
             if app.isEmpty {
-                Text(count == 0 ? L10n.tr("Keine weiteren Commits.") : L10n.tr("Keine App-Dateien in diesen Commits geändert."))
+                Text(L10n.tr("Keine App-Dateien in diesen Commits geändert."))
             } else {
                 ForEach(app.prefix(5)) { entry($0) }
             }
-            if count > 0 || result.newer?.commits.isEmpty == false {
-                Divider()
-                Button(L10n.tr("Vollständigen Verlauf anzeigen")) { expanded = true }
-                    .buttonStyle(.link).foregroundStyle(Color.accentColor)
-            }
+            Divider()
+            Button(L10n.tr("Neue Commits im Detail")) { expanded = true }
+                .buttonStyle(.link).foregroundStyle(Color.accentColor)
         }
     }
 
-    @ViewBuilder private func entries(_ range: DashboardBuildHistory.Range, newer: Bool) -> some View {
-        if range.commits.isEmpty { Text(L10n.tr("Keine weiteren Commits.")) }
-        ForEach(range.commits) { entry($0) }
-        if range.hasMore {
-            Button(L10n.tr("Weitere Commits laden")) {
-                loadingMore = true
-                pageError = false
-                Task {
-                    defer { loadingMore = false }
-                    do {
-                        let next = try await range.next()
-                        if newer { result?.newer = next } else { result?.changes = next }
-                    } catch { pageError = true }
-                }
+    private func loadMore(_ range: DashboardBuildHistory.Range) -> some View {
+        Button(L10n.tr("Weitere Commits laden")) {
+            loadingMore = true
+            pageError = false
+            Task {
+                defer { loadingMore = false }
+                do {
+                    result = .changes(try await range.next())
+                } catch { pageError = true }
             }
-            .disabled(loadingMore)
         }
+        .disabled(loadingMore)
     }
 
     private func entry(_ commit: ProjectCommit) -> some View {

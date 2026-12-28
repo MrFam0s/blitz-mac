@@ -139,6 +139,47 @@ import Testing
     #expect(selected([]) == nil)
 }
 
+@Test func dashboardHistoryRequiresASubmittedVersionForThatPlatform() throws {
+    func version(_ id: String, _ state: String, _ platform: String) -> ASCAppStoreVersion {
+        .init(id: id, attributes: .init(versionString: id, appStoreState: state, releaseType: nil,
+            createdDate: "2026-12-0\(id)T12:00:00Z", copyright: nil, platform: platform),
+            attachedBuildNumber: "9", attachedBuildID: "apple-\(id)")
+    }
+    let ios = DashboardLocalVersionRequest(path: "/phone", bundleID: "org.app", platform: .iOS, configuration: "Release")
+    let mac = DashboardLocalVersionRequest(path: "/mac", bundleID: "org.app", platform: .macOS, configuration: "Release")
+    let local = try #require(DashboardVersionInfo(version: "3.0", buildNumber: "10"))
+    func captions(_ versions: [ASCAppStoreVersion]) -> [DashboardAppCaption] {
+        let status = ASCDashboardProjectStatus(versions: versions)
+        let row = DashboardAppRow(id: "example", bundleId: "org.app", name: "App", source: .asc,
+            ascAppId: "123", linkedProjectId: nil, status: status, iconURL: nil,
+            platformCodes: Array(Set(versions.compactMap { $0.attributes.platform })))
+        return row.dashboardCaptions(primary: DashboardAppOrdering.status(for: row),
+            localVersions: ["IOS":local, "MAC_OS":local], requests: ["IOS":ios, "MAC_OS":mac])
+    }
+    for state in ["PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "DEVELOPER_REJECTED", "INVALID_BINARY", "UNKNOWN"] {
+        let draft = version("2", state, "IOS")
+        #expect(captions([draft]).first?.history == nil)
+    }
+    let submitted = version("1", "READY_FOR_DISTRIBUTION", "IOS")
+    let draft = version("2", "PREPARE_FOR_SUBMISSION", "IOS")
+    #expect(captions([submitted, draft]).first?.history?.store.buildID == "apple-1")
+    let split = captions([submitted, version("2","READY_FOR_REVIEW","MAC_OS")])
+    #expect(split.map { $0.history?.store.buildID } == [nil, "apple-1"])
+    for state in ["WAITING_FOR_REVIEW", "IN_REVIEW", "REJECTED", "PENDING_DEVELOPER_RELEASE"] {
+        #expect(captions([submitted, version("2", state, "IOS")]).first?.history?.store.buildID == "apple-2")
+    }
+}
+
+@Test func dashboardOrderUsesNumericVersionsThenBuilds() throws {
+    let store = try #require(DashboardVersionInfo(version: "1.9", buildNumber: "10"))
+    #expect(DashboardVersionInfo(version:"1.10",buildNumber:"1")?.compared(to:store) == .orderedDescending)
+    #expect(DashboardVersionInfo(version:"1.8",buildNumber:"501")?.compared(to:store) == .orderedAscending)
+    #expect(DashboardVersionInfo(version:"1.9",buildNumber:"9")?.compared(to:store) == .orderedAscending)
+    #expect(DashboardVersionInfo(version:"1.9",buildNumber:"10.1")?.compared(to:store) == .orderedDescending)
+    #expect(DashboardVersionInfo(version:"1.9",buildNumber:nil)?.compared(to:store) == nil)
+    #expect(DashboardVersionComparison(store: store,local:.init(version:"1.9.0",buildNumber:"010")) == nil)
+}
+
 @Test func dashboardReadsOnlyUnambiguousLocalApplicationSettings() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
