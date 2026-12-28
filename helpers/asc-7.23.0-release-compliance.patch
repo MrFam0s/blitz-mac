@@ -29,7 +29,7 @@
  			FormID          string   `json:"formId"`
  			DateSigned      string   `json:"dateSigned"`
 @@ -76,8 +88,29 @@
- 		return nil, fmt.Errorf("failed to parse app compliance requirements response: %w", err)
+ 		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app compliance requirements response: %w", err)}
  	}
  
 +	if strict {
@@ -67,9 +67,9 @@
  			CountriesOrRegions: item.Countries,
  			FormID:             item.FormID,
  			DateSigned:         item.DateSigned,
-@@ -309,7 +342,16 @@
+@@ -347,7 +380,16 @@
  	if index < 0 {
- 		return nil, fmt.Errorf("app compliance requirement %q was not found for app %q", declaration.Requirement, appID)
+ 		return nil, refuseAppCompliance(AppComplianceRequirementMissing, "app compliance requirement %q was not found for app %q", declaration.Requirement, appID)
  	}
 -	requirement := requirements[index]
 +	return c.SetBlitzSelectedComplianceDeclaration(ctx, accountID, appID, requirements[index], declaration)
@@ -83,5 +83,5 @@
 +		return nil, errors.New("compliance requirement identity changed")
 +	}
  	if requirement.Status == "COLLECTED_VERIFY_PENDING" {
- 		return nil, fmt.Errorf("app compliance requirement %q is pending verification and cannot be changed", declaration.Requirement)
+ 		return nil, refuseAppCompliance(AppComplianceRequirementLocked, "app compliance requirement %q is pending verification and cannot be changed", declaration.Requirement)
  	}

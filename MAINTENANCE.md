@@ -6,6 +6,21 @@ from `main` as `chore/asc-<version>` and open a draft pull request against
 `main` for review. The working branch can be deleted after the merge.
 Published versions are identified by their release tags.
 
+## ASC 7.23.0 integration
+
+The shared helper advances from ASC 7.21.3 to [7.23.0](https://github.com/rorkai/App-Store-Connect-CLI/releases/tag/7.23.0).
+The official annotated tag object `4a53b5119c5146ad1e1f60915fa6eaf3ad048673`
+resolves to commit `370ce191b0b8031a679ebae5d12988ea45bd8057`.
+The module still specifies Go 1.27.0 and toolchain go1.27.5.
+
+ASC distinguishes draft submissions from active reviews, rechecks the build
+and subscriptions before a second submission, and scopes TestFlight actions
+to the selected tester, group and build. The Blitz adapter keeps strict,
+app-bound readiness checks. The compliance patch now matches upstream's
+typed errors without changing the Blitz checks or the selected requirement.
+The bundle verifier reads the pin from `scripts/build-asc-helper.sh` and
+checks the protocol ping, `cli.exec` and direct CLI against the same binary.
+
 ## ASC 7.21.3 integration
 
 The shared helper advances from ASC 7.20.0 to [7.21.3](https://github.com/rorkai/App-Store-Connect-CLI/releases/tag/7.21.3).
