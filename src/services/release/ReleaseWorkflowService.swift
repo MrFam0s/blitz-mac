@@ -313,6 +313,7 @@ struct ReleaseWorkflowRecord: Codable, Equatable, Sendable {
 enum ReleaseWorkflowError: Error, LocalizedError {
     case invalidTarget, accountChanged, identityChanged, contentChanged, buildNotPrepared
     case unknownOperation, busy, unsafeState, confirmationRequired, notReady, uncertainOutcome, storage
+    case reviewConflict
     case previousReleasePending(version: String, build: String, operationID: String)
     case submissionFailed(ReleaseSubmissionDiagnostic)
     var errorDescription: String? {
@@ -327,6 +328,7 @@ enum ReleaseWorkflowError: Error, LocalizedError {
         case .unsafeState: return L10n.tr("Der gespeicherte Release-Zustand ist ungültig oder nicht mehr aktiv.")
         case .confirmationRequired: return L10n.tr("Der Bestätigungswert muss genau dem geprüften Release-Auftrag entsprechen.")
         case .notReady: return L10n.tr("Die frische Release-Prüfung hat offene oder nicht verifizierte Punkte gefunden.")
+        case .reviewConflict: return L10n.tr("Für diese App und Plattform ist bereits eine Einreichung oder ein Entwurf offen. Prüfe die enthaltenen Elemente in App Store Connect unter „App-Prüfung“.")
         case .uncertainOutcome: return L10n.tr("Ein vorheriger Schreibauftrag hat einen unklaren Ausgang. Nur den Status abgleichen; nicht erneut einreichen.")
         case let .previousReleasePending(version, build, operationID):
             return L10n.tr("Der Vorgang für Version \(version) (Build \(build)) ist noch ungeklärt. Prüfe Vorgang \(operationID) mit blitz-neo release status. Blitz hat die angeforderte Version und ihren Build bei dieser Vorbereitung noch nicht mit Apple abgeglichen.")
@@ -413,7 +415,7 @@ actor ReleaseWorkflowService {
         }
         try snapshot.check(target, requirePreparedBuild: attach == nil)
         guard snapshot.buildValid else { throw ReleaseWorkflowError.buildNotPrepared }
-        guard !snapshot.hasSubmissionConflict else { throw ReleaseWorkflowError.uncertainOutcome }
+        guard !snapshot.hasSubmissionConflict else { throw ReleaseWorkflowError.reviewConflict }
         guard ASCReleaseStatus.isEditable(snapshot.appleState) else { throw ReleaseWorkflowError.buildNotPrepared }
         if let previous, previous.target == target, previous.mode == mode,
            snapshot.attachedBuildID == target.buildID,
@@ -729,6 +731,20 @@ actor ReleaseWorkflowService {
         } catch {
             // Do not store raw Apple/CLI bodies, cookies or demo credentials.
             record = try load(operationID)
+            // A competing review can appear after validation but before the
+            // create intent. Never clear a pending write or a resumed draft.
+            if case ReleaseWorkflowError.reviewConflict = error,
+               record.submissionProgress?.phase == .checkingExisting, record.submissionID == nil,
+               record.resubmission == nil, resumeSubmissionID == nil {
+                record.state = .prepared
+                record.validation = nil
+                record.submissionProgress = nil
+                record.lastErrorCode = "review_conflict"
+                record.nextAction = "inspectReviewStatus"
+                record.updatedAt = Date()
+                try save(record)
+                throw error
+            }
             let diagnostic = ReleaseSubmissionDiagnostic.make(error, phase: record.submissionProgress?.phase)
             record.lastDiagnostic = diagnostic
             if record.hasItemConflict {
@@ -813,7 +829,12 @@ actor ReleaseWorkflowService {
             else if case ReleaseWorkflowError.contentChanged = error { record.state = .needsPreparation }
             else { record.state = .prepared }
             record.validation = nil
-            record.lastErrorCode = "preflight_failed"
+            if case ReleaseWorkflowError.reviewConflict = error {
+                record.lastErrorCode = "review_conflict"
+                record.nextAction = "inspectReviewStatus"
+            } else {
+                record.lastErrorCode = "preflight_failed"
+            }
             record.updatedAt = Date()
             try save(record)
             throw error
@@ -948,7 +969,7 @@ actor ReleaseWorkflowService {
               snapshot.buildNumber == record.buildNumber else {
             throw ReleaseWorkflowError.contentChanged
         }
-        guard !snapshot.hasSubmissionConflict || ownDraft else { throw ReleaseWorkflowError.uncertainOutcome }
+        guard !snapshot.hasSubmissionConflict || ownDraft else { throw ReleaseWorkflowError.reviewConflict }
         if ownDraft && !knownSubmissionItemsMatch(snapshot, record: record) { throw ReleaseWorkflowError.uncertainOutcome }
     }
 

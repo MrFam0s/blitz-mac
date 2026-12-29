@@ -69,6 +69,7 @@ struct ReleaseSubmissionDiagnostic: Codable, Equatable, Sendable {
             switch workflow {
             case .contentChanged: return .init(phase: phase, category: "prepared_content_changed")
             case .identityChanged, .accountChanged, .invalidTarget: return .init(phase: phase, category: "target_changed")
+            case .reviewConflict: return .init(phase: phase, category: "review_conflict")
             case .uncertainOutcome: return .init(phase: phase, category: "submission_conflict")
             case .storage: return .init(phase: phase, category: "journal_unavailable")
             default: break

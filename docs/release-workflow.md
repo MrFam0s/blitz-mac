@@ -257,6 +257,21 @@ by account, native platform and bundle ID. Old unscoped caches are retained but
 not reused without trustworthy scope; profile-name conflicts stop for
 reconciliation instead of deleting existing profiles.
 
+## Separate media reviews
+
+Apple can review [Asset Library media](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-assets-from-asset-library)
+alongside an [app version](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review).
+Blitz checks every item of a separate, dated submission for the same app and
+platform in `WAITING_FOR_REVIEW` or `IN_REVIEW`. Each item must have an explicit
+empty app version relationship and identify exactly one image or video. Apple
+may reference the live version as review context. Blitz leaves that submission
+alone and excludes it from app version confirmation, continuation and recovery.
+
+An open draft, mixed content, ambiguous evidence or another active review
+still blocks a new submission. Inspect the items under App Review in App Store
+Connect. An unresolved write in the local journal still requires a status
+check before any further action.
+
 ## Scope and recovery
 
 UI-bound Store tools now require `expectedTarget` returned by

@@ -14,6 +14,50 @@ struct ReleaseSubmissionContents {
     let canResubmit: Bool
     let canResolve: Bool
 
+    /// One separate Asset Library review may run beside an app update. Only a
+    /// submitted, fully identified set of images/videos qualifies. Apple's
+    /// appStoreVersionForReview may describe the live version used as context.
+    static func isStandaloneMediaReview(_ review: [String: Any], items: [[String: Any]],
+                                        target: ReleaseWorkflowTarget) -> Bool {
+        guard review["type"] as? String == "reviewSubmissions",
+              let id = review["id"] as? String, ReleaseWorkflowTarget.validID(id),
+              let attributes = review["attributes"] as? [String: Any],
+              attributes["platform"] as? String == target.platform,
+              let state = attributes["state"] as? String, ["WAITING_FOR_REVIEW", "IN_REVIEW"].contains(state),
+              ASCReleaseStatus.parseDate(attributes["submittedDate"] as? String) != nil,
+              let parent = review["relationships"] as? [String: [String: Any]],
+              let app = parent["app"]?["data"] as? [String: Any],
+              app["type"] as? String == "apps", app["id"] as? String == target.appID,
+              !items.isEmpty else { return false }
+
+        let types = ["appAssetLibraryImage": "appAssetLibraryImages", "appAssetLibraryVideo": "appAssetLibraryVideos"]
+        var assets: Set<String> = [], itemIDs: Set<String> = []
+        for item in items {
+            guard item["type"] as? String == "reviewSubmissionItems",
+                  let itemID = item["id"] as? String, ReleaseWorkflowTarget.validID(itemID), itemIDs.insert(itemID).inserted,
+                  let attributes = item["attributes"] as? [String: Any],
+                  let state = attributes["state"] as? String,
+                  ["READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "ACCEPTED", "APPROVED"].contains(state),
+                  let links = item["relationships"] as? [String: [String: Any]],
+                  links["appStoreVersion"]?["data"] is NSNull else { return false }
+            var found = false
+            for (name, link) in links {
+                if link["data"] is NSNull { continue }
+                guard let resource = link["data"] as? [String: Any],
+                      let type = resource["type"] as? String, let relatedID = resource["id"] as? String,
+                      ReleaseWorkflowTarget.validID(relatedID) else { return false }
+                if name == "reviewSubmission" {
+                    guard type == "reviewSubmissions", relatedID == id else { return false }
+                    continue
+                }
+                guard !found, types[name] == type, assets.insert("\(type):\(relatedID)").inserted else { return false }
+                found = true
+            }
+            guard found else { return false }
+        }
+        return true
+    }
+
     init(items: [[String: Any]], target: ReleaseWorkflowTarget, submissionID: String) {
         let appKey = "appStoreVersions:\(target.versionID)"
         let expected = Set([appKey] + target.reviewItems.map(\.key))

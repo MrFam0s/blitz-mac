@@ -156,6 +156,7 @@
 "Dieses Veröffentlichungsziel gehört zu einem anderen App-Store-Connect-Konto. Bitte das hinterlegte Konto verwenden." = "This release target belongs to a different App Store Connect account. Use its saved account.";
 "Ein anderes Projekt wird bereits erstellt. Warte, bis der Vorgang abgeschlossen ist." = "Another project is already being created. Wait for it to finish.";
 "Ein benötigter Projektpfad ist kein Ordner." = "A required project path is not a directory.";
+"Für diese App und Plattform ist bereits eine Einreichung oder ein Entwurf offen. Prüfe die enthaltenen Elemente in App Store Connect unter „App-Prüfung“." = "There is already an open submission or draft for this app and platform. Check its items under App Review in App Store Connect.";
 "Ein vorheriger Schreibauftrag hat einen unklaren Ausgang. Nur den Status abgleichen; nicht erneut einreichen." = "An earlier write operation has an uncertain outcome. Only reconcile its status; do not submit again.";
 "Der Vorgang für Version {0} (Build {1}) ist noch ungeklärt. Prüfe Vorgang {2} mit blitz-neo release status. Blitz hat die angeforderte Version und ihren Build bei dieser Vorbereitung noch nicht mit Apple abgeglichen." = "The outcome for version {0} (build {1}) is still unknown. Check operation {2} with blitz-neo release status. Blitz stopped this preparation before checking the requested version and build with Apple.";
 "Einige App-Status konnten nicht aktualisiert werden" = "Some App Statuses Could Not Be Refreshed";
