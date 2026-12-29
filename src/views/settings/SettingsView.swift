@@ -102,8 +102,17 @@ struct SettingsView: View {
         .frame(maxWidth: 700)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
+            if appState.openSimulatorMaintenance {
+                appState.openSimulatorMaintenance = false
+                selectedSection = .maintenance
+            }
             appState.ascManager.loadStoredCredentialsIfNeeded()
             refreshTerminalResetWarning()
+        }
+        .task(id: selectedSection) {
+            if selectedSection == .maintenance {
+                await appState.simulatorMaintenance.check()
+            }
         }
         .fileImporter(
             isPresented: $showTerminalPicker,
@@ -387,6 +396,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var maintenanceSection: some View {
+        SimulatorMaintenanceSection(manager: appState.simulatorMaintenance)
         Section("Blitz Neo") {
             LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")
             LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "dev")

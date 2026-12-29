@@ -69,6 +69,24 @@ a fresh Mac needs those optional device dependencies configured separately.
 Project-specific simulators and parallel development remain supported. Multiple
 simulators can share one installed runtime.
 
+Open **Settings → Maintenance → Simulators** to see device data sizes, project
+assignments and last use. Blitz checks at launch at most once every 24 hours.
+You can turn that check off, refresh manually or permanently protect individual
+devices. The default inactivity periods are 30 days for primary devices and
+14 days for additional test and screenshot profiles. Each can be set to 7, 14,
+30 or 60 days. The sidebar links to maintenance when free space falls below
+20 GB or a check finds a suggestion. The reported data size is an estimate of
+current usage. The amount freed by a reset may differ.
+
+Only shut-down devices with a unique, verified project profile and a known
+Xcode usage date can be suggested. Stock names, conflicting registrations,
+missing usage data and devices matching the size of an unused simulator on
+the same runtime are protected. **No automatic erase takes place.** Confirming
+a reset in Settings erases installed apps, sign-ins, test data and settings on
+one device. Its UDID, project assignment and runtime remain. Blitz rechecks the
+assignment and device state, defers during detected Xcode builds or tests and
+never shuts down a simulator for maintenance.
+
 For simulator control from a chat, install the matching Xcode simulator runtime,
 the `idb` CLI and `idb_companion`. If you already have the [Blitz Node runtime](docs/node-toolchain.md),
 install or update the iPhone MCP from the downloaded app, then reconnect your MCP client:

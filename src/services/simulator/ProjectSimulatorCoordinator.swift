@@ -16,6 +16,26 @@ final class ProjectSimulatorCoordinator {
     private static var busy: Set<Key> = []
     private static var pending: [Key: (SimulatorCreation, String)] = [:]
     private static var selections: [Key: UUID] = [:]
+    private static var resetting: Set<UUID> = []
+
+    static func isOccupied(_ owner: SimulatorMaintenanceOwner) -> Bool {
+        let key = Key(path: owner.root.path, profileID: owner.profileID)
+        return busy.contains(key) || pending[key] != nil || resetting.contains(owner.id)
+    }
+
+    /// Hold the same profile lease as UI and MCP through the final read, erase and verification.
+    static func withResetLease(_ owner: SimulatorMaintenanceOwner, perform: () async throws -> Void) async throws {
+        guard !isOccupied(owner) else { throw SimulatorProblem.transition }
+        let key = Key(path: owner.root.path, profileID: owner.profileID)
+        busy.insert(key)
+        resetting.insert(owner.id)
+        defer {
+            resetting.remove(owner.id)
+            busy.remove(key)
+        }
+        try await perform()
+    }
+
     let service: any SimulatorDeviceService
     let store: any SimulatorPreferences
 
@@ -118,6 +138,7 @@ final class ProjectSimulatorCoordinator {
         }
         guard result.action == .none || result.action == .reuse, let chosen = result.profile,
               let device = result.device else { return result }
+        if let id = UUID(uuidString: chosen.udid), Self.resetting.contains(id) { throw SimulatorProblem.transition }
         try recheck()
         guard record.owns(device), !record.reservedNames.contains(chosen.name) else { throw SimulatorProblem.foreign }
         // Keep the previous binding if booting fails, the user switches projects,

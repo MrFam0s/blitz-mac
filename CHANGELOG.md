@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.101 (build 135)
+
+- Review simulator storage, project assignments and last use in Settings → Maintenance. Set separate inactivity periods for primary and additional devices, or protect individual simulators.
+- Check for inactive simulators at launch at most once a day. The sidebar also warns when less than 20 GB is available.
+- Confirm each reset individually. Blitz rechecks the selected device and its project before erasing its contents. Running and ambiguously assigned simulators stay protected.
+
 ## 1.0.101 (build 134)
 
 - Inspect localized organic search placements and place approved images or videos in editable drafts through MCP or `blitz-neo search-media`.

@@ -53,6 +53,23 @@ struct SidebarView: View {
             .listStyle(.sidebar)
 
             VStack(alignment: .leading, spacing: 2) {
+                let maintenance = appState.simulatorMaintenance
+                if appState.activeTab != .settings && (maintenance.lowSpace || !maintenance.suggestions.isEmpty) {
+                    Button {
+                        appState.openSimulatorMaintenance = true
+                        appState.activeTab = .settings
+                    } label: {
+                        Label(maintenance.lowSpace ? L10n.tr("Wenig Speicherplatz") : L10n.tr("Simulatoren prüfen"),
+                              systemImage: maintenance.lowSpace ? "internaldrive" : "iphone")
+                            .font(.callout)
+                            .foregroundStyle(maintenance.lowSpace ? Color.orange : Color.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.tr("Simulatorwartung öffnen"))
+                    .padding(.horizontal, 20)
+                }
+
                 // Reuse the native sidebar row rather than drawing a separate
                 // button, so icon sizing, tint and selection stay consistent.
                 List(selection: $appState.activeTab) {
