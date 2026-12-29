@@ -146,6 +146,8 @@ struct ReleaseWorkflowSnapshot: Equatable, Sendable {
     /// Used only to prepare a replacement confirmation, never to authorize a submit.
     var priorIncompleteAgeRatings: [String: ReleaseAgeRatingCorrection] = [:]
 
+    var searchMedia: [SearchMediaSlot] = []
+
     static let submittedAppleStates: Set<String> = ["WAITING_FOR_REVIEW", "IN_REVIEW", "PENDING_DEVELOPER_RELEASE",
         "PENDING_APPLE_RELEASE", "PROCESSING_FOR_APP_STORE", "READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "ACCEPTED"]
 
@@ -166,6 +168,9 @@ struct ReleaseWorkflowSnapshot: Equatable, Sendable {
               buildID == target.buildID,
               (!requirePreparedBuild || (buildValid && attachedBuildID == target.buildID)) else {
             throw ReleaseWorkflowError.identityChanged
+        }
+        if let inactive = searchMedia.first(where: { $0.asset != nil && $0.state != "ACTIVE" }) {
+            throw SearchMediaError.ambiguous(inactive.locale)
         }
     }
 }
@@ -282,6 +287,8 @@ struct ReleaseWorkflowRecord: Codable, Equatable, Sendable {
     var resolvableSubmissionID: String? = nil
     var resumableResubmissionID: String? = nil
     var submissionItemStates: [String: String]? = nil
+    /// The per-locale selections covered by the prepared content digest.
+    var searchMedia: [SearchMediaSlot]? = nil
     var reviewOutcome: String? = nil
     var nextAction: String? = nil
     var refreshableSubmissionID: String? = nil
@@ -305,7 +312,7 @@ struct ReleaseWorkflowRecord: Codable, Equatable, Sendable {
         case requiresLegacyRecoveryConfirmation, reviewItemIDs, resubmission, submissionState
         case resubmittableSubmissionID = "resubmittableSubmissionId"
         case resolvableSubmissionID = "resolvableSubmissionId", resumableResubmissionID = "resumableResubmissionId"
-        case submissionItemStates, reviewOutcome, nextAction
+        case submissionItemStates, searchMedia, reviewOutcome, nextAction
         case refreshableSubmissionID = "refreshableSubmissionId", draftRefresh, ageRatingCorrection
     }
 }
@@ -359,8 +366,10 @@ actor ReleaseWorkflowService {
     }
 
     func prepare(target: ReleaseWorkflowTarget, mode: ReleaseWorkflowMode,
-                 preserveReviewSelection: Bool = false) async throws -> ReleaseWorkflowRecord {
-        try await prepareInternal(target: target, mode: mode, attach: nil, preserveReviewSelection: preserveReviewSelection)
+                 preserveReviewSelection: Bool = false,
+                 expectedSearchMedia: [SearchMediaExpectation] = []) async throws -> ReleaseWorkflowRecord {
+        try await prepareInternal(target: target, mode: mode, attach: nil, preserveReviewSelection: preserveReviewSelection,
+                                  expectedSearchMedia: expectedSearchMedia)
     }
 
     /// Explicit UI action only. MCP/CLI `release_prepare` never attaches a build.
@@ -373,7 +382,8 @@ actor ReleaseWorkflowService {
     }
 
     private func prepareInternal(target requestedTarget: ReleaseWorkflowTarget, mode: ReleaseWorkflowMode,
-                                 attach: (() async throws -> Void)?, preserveReviewSelection: Bool) async throws -> ReleaseWorkflowRecord {
+                                 attach: (() async throws -> Void)?, preserveReviewSelection: Bool,
+                                 expectedSearchMedia: [SearchMediaExpectation] = []) async throws -> ReleaseWorkflowRecord {
         var target = requestedTarget
         try target.validate()
         try checkAccount(target.accountKey, target: target)
@@ -414,6 +424,7 @@ actor ReleaseWorkflowService {
             snapshot = try await api.snapshot(target)
         }
         try snapshot.check(target, requirePreparedBuild: attach == nil)
+        for expected in expectedSearchMedia { try expected.check(snapshot.searchMedia) }
         guard snapshot.buildValid else { throw ReleaseWorkflowError.buildNotPrepared }
         guard !snapshot.hasSubmissionConflict else { throw ReleaseWorkflowError.reviewConflict }
         guard ASCReleaseStatus.isEditable(snapshot.appleState) else { throw ReleaseWorkflowError.buildNotPrepared }
@@ -432,6 +443,7 @@ actor ReleaseWorkflowService {
             versionString: snapshot.versionString, buildNumber: snapshot.buildNumber,
             contentDigest: snapshot.contentDigest, confirmationDigest: digest, preparedAt: now,
             updatedAt: now, state: .prepared, appleState: snapshot.appleState, contentFingerprintVersion: 2)
+        record.searchMedia = snapshot.searchMedia
         try save(record)
         try write(Data(id.utf8), to: activeURL(target))
         if let attach, snapshot.attachedBuildID != target.buildID {
@@ -451,7 +463,9 @@ actor ReleaseWorkflowService {
 
     /// Prepare a new confirmation for the exact rejected review. An explicit
     /// resolution plan names its rejected items; preparation never writes Apple.
-    func prepareResubmission(operationID: String, accountKey: String, submissionID: String, resolveRejectedItems: Bool = false) async throws -> ReleaseWorkflowRecord {
+    func prepareResubmission(operationID: String, accountKey: String, submissionID: String,
+                             resolveRejectedItems: Bool = false,
+                             expectedSearchMedia: [SearchMediaExpectation] = []) async throws -> ReleaseWorkflowRecord {
         let previous = try load(operationID)
         try checkAccount(accountKey, target: previous.target)
         guard ReleaseWorkflowTarget.validID(submissionID) else { throw ReleaseWorkflowError.invalidTarget }
@@ -466,6 +480,7 @@ actor ReleaseWorkflowService {
         }
         let snapshot = try await api.snapshot(previous.target)
         try snapshot.check(previous.target)
+        for expected in expectedSearchMedia { try expected.check(snapshot.searchMedia) }
         guard canPrepareResubmission(snapshot, record: previous, resolveRejectedItems: resolveRejectedItems), let itemID = snapshot.submissionItemID else {
             throw ReleaseWorkflowError.uncertainOutcome
         }
@@ -487,6 +502,7 @@ actor ReleaseWorkflowService {
             state: .prepared, appleState: snapshot.appleState, submissionID: submissionID,
             submissionItemID: itemID, contentFingerprintVersion: 2, reviewItemIDs: snapshot.reviewItemIDs,
             resubmission: binding, submissionState: snapshot.submissionState)
+        record.searchMedia = snapshot.searchMedia
         updateReviewStatus(&record, snapshot: snapshot)
         record.nextAction = "validateResubmission"
         try save(record)
@@ -519,6 +535,7 @@ actor ReleaseWorkflowService {
             let binding = ReleaseDraftRefreshBinding(previousConfirmationDigest: record.confirmationDigest,
                                                     submissionID: submissionID, correction: correction)
             record.contentDigest = snapshot.contentDigest
+            record.searchMedia = snapshot.searchMedia
             record.draftRefresh = binding
             record.confirmationDigest = try Self.digest(Confirmation(target: record.target, mode: record.mode,
                 operationID: record.operationID, versionString: record.versionString, buildNumber: record.buildNumber,
@@ -827,9 +844,13 @@ actor ReleaseWorkflowService {
                 record.ageRatingCorrection = nil
             }
             else if case ReleaseWorkflowError.contentChanged = error { record.state = .needsPreparation }
+            else if case SearchMediaError.mismatch = error { record.state = .needsPreparation }
             else { record.state = .prepared }
             record.validation = nil
-            if case ReleaseWorkflowError.reviewConflict = error {
+            if error is SearchMediaError {
+                record.lastErrorCode = "check_search_media"
+                record.nextAction = "inspectSearchMedia"
+            } else if case ReleaseWorkflowError.reviewConflict = error {
                 record.lastErrorCode = "review_conflict"
                 record.nextAction = "inspectReviewStatus"
             } else {
@@ -951,6 +972,10 @@ actor ReleaseWorkflowService {
 
     private func checkUnchanged(_ snapshot: ReleaseWorkflowSnapshot, record: ReleaseWorkflowRecord, allowingDraft: String? = nil) throws {
         try checkBoundRelease(snapshot, record: record, allowingDraft: allowingDraft)
+        if let prepared = record.searchMedia, prepared != snapshot.searchMedia {
+            let mismatch = prepared.first { !snapshot.searchMedia.contains($0) } ?? snapshot.searchMedia.first { !prepared.contains($0) }
+            if let mismatch { throw SearchMediaError.mismatch(mismatch.locale) }
+        }
         guard snapshot.matchesContentDigest(record.contentDigest, fingerprintVersion: record.contentFingerprintVersion) else {
             throw ReleaseWorkflowError.contentChanged
         }

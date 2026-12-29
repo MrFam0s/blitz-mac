@@ -29,7 +29,7 @@ extension MCPRegistry {
 
     package static let reviewReplyMaxLength = 5_970
 
-    package static let storeTools = chinaTools() + previewTools() + storefrontTools() + customerReviewTools() + iapSaleTools() + appReviewTools()
+    package static let storeTools = chinaTools() + previewTools() + storefrontTools() + customerReviewTools() + iapSaleTools() + appReviewTools() + searchMediaTools()
     package static func isStoreTool(_ name: String) -> Bool { storeTools.contains { $0["name"] as? String == name } }
 
     static func storeTool(name: String, description: String, properties: [String: Any], required: [String],
@@ -44,7 +44,7 @@ extension MCPRegistry {
         let target: [String: Any] = [
             "type": "object", "additionalProperties": false,
             "properties": targetFields,
-            "required": ["projectId", "appId", "bundleId", "platform"] + (name.hasPrefix("store_preview") || name.hasPrefix("store_review_") ? ["versionId"] : [])
+            "required": ["projectId", "appId", "bundleId", "platform"] + (name.hasPrefix("store_preview") || name.hasPrefix("store_review_") || name.hasPrefix("store_search_media_") ? ["versionId"] : [])
         ]
         var fields = properties
         fields["target"] = target
@@ -107,6 +107,20 @@ extension MCPRegistry {
                                    "thirdPartyAuthorizationPath": string, "proofPath": string, "reportPath": string,
                                    "replacingFormId": string],
                       required: ["providerId", "requirementId", "requirement", "declared", "confirm"])
+        ]
+    }
+
+    static func searchMediaTools() -> [[String: Any]] {
+        [
+            storeTool(name: "store_search_media_list",
+                      description: "Read the actual organic search placement and revision for each locale of one version, including empty slots, plus approved compatible library assets and pending recovery. Distinct from app previews, ads and headers.",
+                      properties: [:], required: []),
+            storeTool(name: "store_search_media_set",
+                      description: "Set one authorized organic search asset on an editable draft. Use the exact locale and revision from list. A media type change removes only that placement and attempts restoration on a definite rejection. Never repeat an uncertain change. Read list and inspect pendingChange. No uploads, library deletions or submissions.",
+                      properties: ["locale": ["type": "string"], "revision": ["type": "string"],
+                                   "assetId": ["type": "string"], "mediaType": ["type": "string", "enum": ["IMAGE", "VIDEO"]],
+                                   "confirm": ["type": "boolean", "enum": [true]]],
+                      required: ["locale", "revision", "assetId", "mediaType", "confirm"])
         ]
     }
 

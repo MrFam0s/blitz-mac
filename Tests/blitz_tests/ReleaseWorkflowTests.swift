@@ -402,6 +402,12 @@ private actor WorkflowSnapshotFixture {
         }
     }
 
+    var searchAsset: SearchMediaAsset?
+    var changeSearchAfterItem = false
+    func configureSearch(_ asset: SearchMediaAsset?, changeAfterItem: Bool = false) {
+        searchAsset = asset
+        changeSearchAfterItem = changeAfterItem
+    }
     var mediaState: String?
     var secondMediaReview = false
     var mixedReview = false
@@ -512,6 +518,9 @@ private actor WorkflowSnapshotFixture {
             case "/v1/appScreenshotSets/set1/appScreenshots":
                 let shots = [["id": "shot1", "attributes": ["sourceFileChecksum": "a"]], ["id": "shot2", "attributes": ["sourceFileChecksum": "b"]]] as [[String: Any]]
                 object = ["data": reversedScreenshots ? Array(shots.reversed()) : shots]
+            case "/v1/appStoreVersionLocalizations/loc1/placements":
+                let asset = addedVersion && changeSearchAfterItem ? SearchMediaAsset(mediaType: .image, assetId: "other") : searchAsset
+                object = ["data": asset.map { [searchMediaTestRow($0)] } ?? []]
             case "/v1/appStoreVersionLocalizations/loc1/appPreviewSets": object = ["data": []]
             case "/v1/apps/app1/appInfos": object = ["data": (0..<appInfoCount).map { ["id": "info\($0)", "type": "appInfos",
                 "attributes": ["state": addedVersion || existingSubmission ? "READY_FOR_REVIEW" : initialInfoState]] as [String: Any] }]
@@ -597,8 +606,8 @@ private actor WorkflowSnapshotFixture {
     }
 }
 
-private func fixtureAdapter(_ fixture: WorkflowSnapshotFixture) -> ReleaseWorkflowASCAdapter {
-    ReleaseWorkflowASCAdapter(accountKey: "issuer:key", transport: { try await fixture.response($0, $1, $2, $3) },
+private func fixtureAdapter(_ fixture: WorkflowSnapshotFixture, recovery: SearchMediaRecovery? = nil) -> ReleaseWorkflowASCAdapter {
+    ReleaseWorkflowASCAdapter(accountKey: "issuer:key", searchRecovery: recovery, transport: { try await fixture.response($0, $1, $2, $3) },
         cli: { _ in throw ReleaseWorkflowAPIError.validationUnavailable }, loadBuild: { id in
             #expect(id == "build1")
             var build = ASCBuild(id: "build1", attributes: .init(version: "12", uploadedDate: nil,
@@ -698,6 +707,65 @@ private func fixtureAdapter(_ fixture: WorkflowSnapshotFixture) -> ReleaseWorkfl
     let itemData = try #require(item["data"] as? [String: Any])
     let version = ((itemData["relationships"] as? [String: [String: Any]])?["appStoreVersion"]?["data"] as? [String: String])
     #expect(version?["id"] == "version1")
+}
+
+@Test func releaseWorkflowSearchMediaMatchesPlanAndBindsEachSelection() async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let fixture = WorkflowSnapshotFixture(), target = workflowTarget(root)
+    let adapter = fixtureAdapter(fixture), account = target.accountKey
+    let service = ReleaseWorkflowService(directory: root, api: adapter)
+    let intended = SearchMediaExpectation(locale: "de-DE", mediaType: .video, assetId: "film")
+    let image = SearchMediaAsset(mediaType: .image, assetId: "photo")
+    for value in [nil, image, SearchMediaAsset(mediaType: .video, assetId: "other")] {
+        await fixture.configureSearch(value)
+        await #expect(throws: SearchMediaError.self) {
+            try await service.prepare(target: target, mode: .manual, expectedSearchMedia: [intended])
+        }
+    }
+    #expect(try await service.activeOperation(target: target) == nil)
+    await fixture.configureSearch(.init(mediaType: .video, assetId: "film"))
+    let plan = try await service.prepare(target: target, mode: .manual, expectedSearchMedia: [intended])
+    #expect(plan.searchMedia?.first?.asset?.assetId == "film")
+    let validated = try await service.validate(operationID: plan.operationID, accountKey: account)
+    try #require(validated.validation?.ready == true)
+    await fixture.configureSearch(image)
+    let changed = try await adapter.snapshot(target)
+    #expect(changed.contentDigest != plan.contentDigest)
+    await #expect(throws: SearchMediaError.self) {
+        try await service.submit(operationID: plan.operationID, accountKey: account, confirmationDigest: plan.confirmationDigest)
+    }
+    let invalidated = try await service.loadRecord(operationID: plan.operationID)
+    #expect(invalidated.state == .needsPreparation && invalidated.nextAction == "inspectSearchMedia")
+    #expect(await fixture.writes.isEmpty)
+}
+
+@Test func releaseWorkflowSearchMediaChangeInFinalReadPreventsSubmitPatch() async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let fixture = WorkflowSnapshotFixture(), target = workflowTarget(root)
+    await fixture.configureSearch(.init(mediaType: .video, assetId: "film"), changeAfterItem: true)
+    let service = ReleaseWorkflowService(directory: root, api: fixtureAdapter(fixture))
+    let plan = try await service.prepare(target: target, mode: .manual)
+    _ = try await service.validate(operationID: plan.operationID, accountKey: target.accountKey)
+    await #expect(throws: ReleaseWorkflowError.self) {
+        try await service.submit(operationID: plan.operationID, accountKey: target.accountKey,
+                                 confirmationDigest: plan.confirmationDigest)
+    }
+    #expect(await fixture.writes.map(\.path) == ["/v1/reviewSubmissions", "/v1/reviewSubmissionItems"])
+    #expect(try await service.loadRecord(operationID: plan.operationID).state == .submissionPending)
+}
+
+@Test func releaseWorkflowSearchMediaInterruptedChangeBlocksEmptySlotAfterRestart() async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let fixture = WorkflowSnapshotFixture(), target = workflowTarget(root)
+    let scope = SearchMediaScope(accountKey: target.accountKey, appId: target.appID, bundleId: target.bundleID,
+                                 platform: target.platform, versionId: target.versionID)
+    let recovery = SearchMediaRecovery(directory: root.appendingPathComponent("media"))
+    let old = SearchMediaSlot(locale: "de-DE", localizationId: "loc1", placementId: "placement",
+                              asset: SearchMediaAsset(mediaType: .image, assetId: "photo"), state: "ACTIVE")
+    try recovery.save(scope, old: old, requested: .init(mediaType: .video, assetId: "film"))
+    let service = ReleaseWorkflowService(directory: root, api: fixtureAdapter(fixture, recovery: recovery))
+    await #expect(throws: SearchMediaError.self) { try await service.prepare(target: target, mode: .manual) }
+    #expect(await fixture.writes.isEmpty)
 }
 
 private func mediaSubmission(id: String = "media1", state: String = "WAITING_FOR_REVIEW") -> [String: Any] {

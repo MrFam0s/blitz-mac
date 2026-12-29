@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.101 (build 134)
+
+- Inspect localized organic search placements and place approved images or videos in editable drafts through MCP or `blitz-neo search-media`.
+- Verify the original asset before changing media type, restore it after a confirmed rejection when safe and retain a recovery record for interrupted changes.
+- Check every localized search placement during release preparation, validation and final submission. Compare planned asset IDs with the draft using `expectedSearchMedia`.
+
 ## 1.0.101 (build 133)
 
 - Allow an app version to proceed while Apple reviews a separate submission containing only verified Asset Library videos or images.

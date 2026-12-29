@@ -4,6 +4,15 @@ Diese Wege ersetzen ältere allgemeine Einreichungsanweisungen (MCP-Vorschau,
 direktes `asc submit` oder direkte API). Projektspezifische Identitäten,
 Versions-, Test- und Buildregeln gelten weiterhin.
 
+Prüfe vor der Einreichung die tatsächlichen Suchbilder und Suchvideos jeder
+Sprache mit `store_search_media_list` oder `blitz-neo search-media list`.
+Für geplante Änderungen übergib die erwarteten Medien-IDs je Sprache als
+`expectedSearchMedia` an `release_prepare`. Eine Genehmigung in der Bibliothek
+allein belegt keine Platzierung. Ändere nur ausdrücklich beauftragte Zuordnungen
+in bearbeitbaren Entwürfen mit `store_search_media_set` oder `blitz-neo search-media set`
+nach dem Skill `blitz-release`. Bei ungeklärtem Wechsel zuerst den Stand lesen.
+Laufende Einreichungen und veröffentlichte Versionen bleiben unverändert.
+
 Für **„Apple zur App-Prüfung kontaktieren“** nutze `blitz-release`.
 Prüfe zuerst den aktuellen Stand. Eine reine Statusabfrage endet dort.
 Für neue Anfragen nutze `store_review_contact_prepare` und prüfe den Entwurf

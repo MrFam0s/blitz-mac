@@ -1,6 +1,6 @@
 ---
 name: blitz-release
-description: Check App Store Connect metadata and declarations through Blitz Neo, including Content Rights (Inhaltsrechte), age ratings, mainland China, localizations, previews, availability and individual In-App Purchase sales (Verkauf pausieren oder fortsetzen). Use also to contact Apple App Review (Statusanfrage, Rückfrage zur Ablehnung, beschleunigte Prüfung), for "Update einreichen", release handoffs and submissions with purchases or subscriptions.
+description: Check localized search images and search videos (Suchbilder, Suchvideos) and App Store Connect metadata and declarations through Blitz Neo, including Content Rights (Inhaltsrechte), age ratings, mainland China, localizations, previews, availability and individual In-App Purchase sales (Verkauf pausieren oder fortsetzen). Use also to contact Apple App Review (Statusanfrage, Rückfrage zur Ablehnung, beschleunigte Prüfung), for "Update einreichen", release handoffs and submissions with purchases or subscriptions.
 ---
 
 # Release an app with Blitz Neo
@@ -325,6 +325,33 @@ the same Store app. Auto-renewable subscriptions have a separate lifecycle.
    the write. A saved country selection alone cannot prove product approval or
    storefront visibility. Revalidate any affected prepared release.
 
+## Organic search images and videos
+
+Use `store_search_media_list` or `~/.blitz/bin/blitz-neo search-media list --request -`
+with `accountKey` and either `operationId` or a registered
+`target` containing `projectId`, `releaseTargetId`, `appId`, `bundleId`, `platform` and `versionId`.
+Check each locale's actual `searchMedia[].slot` on the intended version. Its
+`asset` has `mediaType` and `assetId`. An empty slot has no asset. Approval in
+`approvedAssets`, a product page header or an app preview does not place a search video.
+
+For an explicitly authorized change, match the file and approved asset ID to
+the correct language. Stop if uncertain. Use only an editable draft. Leave
+live and submitted versions intact. Call `store_search_media_set` or
+`blitz-neo search-media set --request -` once for that scope with the exact
+`locale`, its latest `revision`, `mediaType` (`IMAGE` or `VIDEO`), `assetId`
+and `confirm: true`. A type change briefly removes the old placement.
+Read the result back with list. A restored previous image still means the
+requested change failed. After interruption inspect `pendingChange` and read
+the actual assignment before any action. Never replay a write, remove assets
+manually, withdraw an app or use direct ASC as a workaround. For an empty
+interrupted slot, explicit restoration requires the original asset and a fresh revision.
+
+Before submitting, compare all planned languages against the actual search
+placements. For a planned search change pass `expectedSearchMedia` to
+`release_prepare` or `release_prepare_resubmission`, for example `[{"locale":"de-DE","mediaType":"VIDEO","assetId":"PLANNED_ID"}]`.
+Use the IDs from the approved plan, keep them on any renewed preparation
+and check the returned `searchMedia` before validation. A mismatch stops the release.
+
 ## Prepare without submitting
 
 For a normal update, compare against the source/build proven to back the prior
@@ -380,7 +407,8 @@ changes sale settings. Preserve it when preparing the same selection again.
 
 ## Final guarded workflow
 
-Once the build is attached and the Store content is ready:
+Once the build is attached and the Store content is ready, check the organic
+search placements above. Include all planned selections in `expectedSearchMedia` when preparing.
 
 1. Run `~/.blitz/bin/blitz-neo release prepare --request <JSON-file>` with explicit `projectId`, canonical `projectPath`, `appId`,
    `releaseTargetId`, exact `bundleId`, the target's supported `platform` (`IOS` or `MAC_OS`), the original nonsecret `accountKey`

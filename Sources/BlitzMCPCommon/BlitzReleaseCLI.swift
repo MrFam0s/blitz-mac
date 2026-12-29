@@ -3,6 +3,26 @@ import Foundation
 /// The CLI is a transport adapter. All release decisions remain in the app's
 /// shared MCP backend; neither shell interpolation nor a second ASC stack is used.
 public enum BlitzReleaseCLI {
+    public static let searchMediaHelp = """
+    Blitz Neo organic App Store search media
+
+    Usage: blitz-neo search-media <list|set> --request <JSON-file|->
+
+    Supply accountKey and exactly one of operationId or the registered
+    target {projectId,releaseTargetId,appId,bundleId,platform,versionId}.
+    list  Read searchMedia (slot and revision) for each language and approvedAssets.
+    set   One editable draft locale only. Add locale, its unchanged revision,
+          mediaType (IMAGE or VIDEO), assetId and confirm=true. Obtain specific
+          authorization first. A type change removes the placement before creating
+          its replacement. A definite rejection triggers an attempt to restore it.
+
+    After interruption use list first. If pendingChange is present, inspect its
+    previous and requested assets. Do not retry an uncertain write. An empty slot
+    can be restored explicitly with the original asset and a fresh revision.
+    For planned changes pass expectedSearchMedia [{locale,mediaType,assetId}]
+    to release prepare. This command never submits the app.
+    """
+
     public static let reviewHelp = """
     Blitz Neo App Review contact
 
@@ -60,6 +80,9 @@ public enum BlitzReleaseCLI {
 
     public static let help = """
     Blitz Neo release CLI
+
+    See blitz-neo search-media --help for organic search images and videos.
+    Optional expectedSearchMedia on prepare asserts locale, mediaType and assetId.
 
     Usage: blitz-macos-mcp release <command> --request <JSON-file|->
            blitz-macos-mcp release --help
@@ -175,7 +198,8 @@ public enum BlitzReleaseCLI {
         let review = ["prepare": "store_review_contact_prepare", "open": "store_review_contact_open",
                       "send": "store_review_contact_send", "receipt": "store_review_contact_receipt",
                       "threads": "store_review_threads_list", "reply": "store_review_reply"]
-        let groups = ["release": commands, "iap": sales, "review": review]
+        let search = ["list": "store_search_media_list", "set": "store_search_media_set"]
+        let groups = ["release": commands, "iap": sales, "review": review, "search-media": search]
         guard arguments.count == 4, let tool = groups[arguments[0]]?[arguments[1]], arguments[2] == "--request",
               !arguments[3].isEmpty else { throw CLIError.usage }
         return Invocation(tool: tool, requestPath: arguments[3])
@@ -210,7 +234,7 @@ public enum BlitzReleaseCLI {
                 .contains(record["appleState"] as? String ?? "")
             let currentConfirmed = queueConfirmed && versionConfirmed &&
                 (record["reviewOutcome"] == nil || record["reviewOutcome"] as? String == "submitted")
-            let incomplete = ((tool?.hasPrefix("store_iap_") == true || tool == "store_review_reply") && record["verified"] as? Bool != true)
+            let incomplete = ((tool?.hasPrefix("store_iap_") == true || tool == "store_review_reply" || tool == "store_search_media_set") && record["verified"] as? Bool != true)
                 || (tool == "store_review_contact_open" && (record["ready"] as? Bool != true || record["formId"] as? String == nil))
                 || (tool == "store_review_contact_send" && (record["outcome"] as? String != "confirmed" || record["verified"] as? Bool != true))
                 || (tool == "release_submit" && (record["state"] as? String != "submitted" || !currentConfirmed))

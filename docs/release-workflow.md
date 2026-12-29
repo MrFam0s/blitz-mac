@@ -257,6 +257,50 @@ by account, native platform and bundle ID. Old unscoped caches are retained but
 not reused without trustworthy scope; profile-name conflicts stop for
 reconciliation instead of deleting existing profiles.
 
+## Organic search placements
+
+Use `blitz-neo search-media list --request -` (MCP `store_search_media_list`)
+to inspect one version. A read request can look like this.
+
+```json
+{
+  "accountKey": "ISSUER:KEY",
+  "target": {
+    "projectId": "Sample", "releaseTargetId": "ios", "appId": "123",
+    "bundleId": "org.example.App", "platform": "IOS", "versionId": "VERSION_ID"
+  }
+}
+```
+
+You can replace `target` with the existing release's `operationId`. Check
+`version`, `editable`, `approvedAssets`, and the actual `searchMedia[].slot`.
+Only `APP_STORE_SEARCH_RESULTS_ASSET` on the standard product page is in scope.
+The asset library, previews, ads and header placements remain intact.
+
+For one authorized edit, add `locale`, that slot's `revision`, the approved
+`assetId`, `mediaType` (`IMAGE` or `VIDEO`) and `confirm: true` to the request.
+Use `blitz-neo search-media set --request -` (MCP `store_search_media_set`).
+Blitz verifies scope and eligibility, then checks the slot again. A same-type
+swap is a single placement request. A type change first saves the previous
+selection locally, removes its assignment, checks for an empty slot and
+assigns the new asset. A confirmed rejection triggers restoration of the
+old asset if the version, slot and eligibility still match. The restored
+placement may have a different ID. Only a verified requested selection counts
+as success.
+
+After an uncertain outcome, inspect `pendingChange` and the slot using list.
+Never replay a write. If the original or requested asset is active, a newly
+confirmed set of that same asset acknowledges the result without another Apple
+write. If empty, only an explicitly confirmed restoration of the original
+asset with the new revision is available. Investigate concurrent edits first.
+
+Preparation includes every actual locale and placement in the protected
+content. For planned changes also supply `expectedSearchMedia` on prepare or prepare-resubmission,
+for example `[{"locale":"en-US","mediaType":"VIDEO","assetId":"APPROVED_ID"}]`.
+Blitz rejects missing or mismatched planned assignments. A later change breaks
+the prepared comparison during validation or immediately before submission.
+Empty slots are valid for apps with no planned search asset.
+
 ## Separate media reviews
 
 Apple can review [Asset Library media](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-assets-from-asset-library)
