@@ -41,6 +41,26 @@ private func flightBuild(_ id: String, app: String = "app-a") -> String {
 }
 private let flightIncluded = #"[{"type":"apps","id":"app-a","attributes":{}},{"type":"preReleaseVersions","id":"train","attributes":{"version":"2.1","platform":"MAC_OS"}},{"type":"buildBetaDetails","id":"beta","attributes":{"internalBuildState":"IN_BETA_TESTING","externalBuildState":"WAITING_FOR_BETA_REVIEW","autoNotifyEnabled":false}},{"type":"buildBetaDetails","id":"other","attributes":{"externalBuildState":"BETA_APPROVED"}}]"#
 
+@Test func dashboardTestFlightReadsOnlyValidBuildsAndPreservesScopeAcrossPages() async throws {
+    let candidate = flightBuild("chosen").replacingOccurrences(of: #""expired":false"#,
+        with: #""expired":false,"uploadedDate":"2026-04-15T12:06:00Z""#)
+    let server = TestFlightRequests([
+        #"{"data":[],"links":{"next":"?cursor=more"}}"#,
+        #"{"data":[\#(candidate)],"included":\#(flightIncluded)}"#
+    ])
+    let builds = try await server.service().fetchDashboardTestFlightBuilds(appId: "app-a")
+    #expect(DashboardTestFlight.select(builds, appID: "app-a").version(for: "MAC_OS")?.buildID == "chosen")
+    let requests = await server.requests
+    #expect(requests.count == 2)
+    for request in requests {
+        #expect(request.method == "GET" && request.body == nil && request.components.path == "/v1/builds")
+        #expect(request.query["filter[app]"] == "app-a")
+        #expect(request.query["filter[processingState]"] == "VALID")
+        #expect(request.query["filter[expired]"] == "false")
+        #expect(request.query["include"] == "preReleaseVersion,app")
+    }
+}
+
 @Test func testFlightCollectionsFollowEveryPageAndRetainScope() async throws {
     for kind in ["groups", "localizations", "feedback"] {
         let path: String

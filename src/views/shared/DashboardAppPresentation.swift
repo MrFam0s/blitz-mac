@@ -172,7 +172,43 @@ struct DashboardVersionComparison {
     }
 }
 
+struct DashboardComparisonBar: View {
+    let summary: String
+    @Binding var source: DashboardComparisonSource
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                counts.fixedSize()
+                Spacer(minLength: 0)
+                selector
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                counts
+                selector
+            }
+        }
+    }
+
+    private var counts: some View {
+        Text(summary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+    }
+
+    private var selector: some View {
+        Picker(L10n.tr("Versionen vergleichen"), selection: $source) {
+            Text(verbatim: "App Store").tag(DashboardComparisonSource.appStore)
+            Text(verbatim: "TestFlight").tag(DashboardComparisonSource.testFlight)
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .controlSize(.small)
+        .fixedSize()
+        .help(L10n.tr("Vergleiche den lokalen Stand mit dem App Store oder dem zuletzt hochgeladenen gültigen TestFlight-Build. Der App-Store-Status bleibt sichtbar."))
+    }
+}
+
 private struct DashboardVersionLabel: View {
+    let label: String
     let comparison: DashboardVersionComparison
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -180,7 +216,7 @@ private struct DashboardVersionLabel: View {
     var body: some View {
         let store = comparison.store
         let local = comparison.local
-        let asc = Text(verbatim: "ASC \(store.version) (\(store.buildNumber ?? "—"))")
+        let asc = Text(verbatim: "\(label) \(store.version) (\(store.buildNumber ?? "—"))")
         let version = number(local.version, changed: comparison.versionChanged)
         let build = number(local.buildNumber ?? "—", changed: comparison.buildChanged)
         let project = Text("\(L10n.tr("Lokal")) \(version) (\(build))")
@@ -209,6 +245,16 @@ struct DashboardAppCaption {
     let version: DashboardVersionInfo?
     let comparison: DashboardVersionComparison?
     var history: DashboardBuildHistory?
+    var testFlight: DashboardTestFlight?
+
+    private var missingBeta: String? {
+        guard let testFlight, version == nil else { return nil }
+        switch testFlight {
+        case .loading: return L10n.tr("TestFlight wird geladen …")
+        case .unavailable: return L10n.tr("TestFlight nicht abrufbar")
+        case .loaded: return L10n.tr("Kein gültiger TestFlight-Build")
+        }
+    }
 
     init(platform: String, statuses: [DashboardAppStatus], version: DashboardVersionInfo?,
          localVersion: DashboardVersionInfo? = nil) {
@@ -218,12 +264,16 @@ struct DashboardAppCaption {
         self.comparison = DashboardVersionComparison(store: version, local: localVersion)
     }
 
-    var versionTitle: String? { version?.title }
+    var versionTitle: String? {
+        guard let version else { return missingBeta }
+        if testFlight != nil { return "TestFlight \(version.version) (\(version.buildNumber ?? "—"))" }
+        return version.title
+    }
 
     var description: String {
         var parts = [platform] + statuses.map(\.title)
         if let comparison {
-            parts.append("App Store Connect · \(comparison.store.title)")
+            parts.append((testFlight == nil ? "App Store Connect · " : "TestFlight · ") + comparison.store.title)
             parts.append(L10n.tr("Lokal") + " · " + comparison.local.title)
         } else if let versionTitle {
             parts.append(versionTitle)
@@ -235,7 +285,7 @@ struct DashboardAppCaption {
         VStack(alignment: .leading, spacing: 2) {
             statusLine(platform)
             if let comparison {
-                DashboardVersionLabel(comparison: comparison)
+                DashboardVersionLabel(label: testFlight == nil ? "ASC" : "TestFlight", comparison: comparison)
                     .anchorPreference(key: HistoryAnchor.self, value: .bounds) { bounds in
                         history.map { [HistoryAnchor.Target(history: $0, bounds: bounds)] } ?? []
                     }
@@ -266,7 +316,7 @@ struct DashboardAppCaptions: View {
             // Choose one layout for the whole app so two platforms with
             // identical states never use different labels for that state.
             ViewThatFits(in: .horizontal) {
-                if captions.allSatisfy({ $0.comparison == nil }) {
+                if captions.allSatisfy({ $0.comparison == nil && $0.testFlight == nil }) {
                     inline(abbreviated: false)
                     inline(abbreviated: true)
                 }
@@ -289,22 +339,30 @@ struct DashboardAppCaptions: View {
 
 extension DashboardAppRow {
     func dashboardCaptions(primary: DashboardAppStatus, localVersions: [String: DashboardVersionInfo] = [:],
-                           requests: [String: DashboardLocalVersionRequest] = [:]) -> [DashboardAppCaption] {
-        func linked(_ caption: DashboardAppCaption, _ code: String) -> DashboardAppCaption {
-            guard source == .asc, status?.submittedPlatforms?.contains(code) == true,
+                           requests: [String: DashboardLocalVersionRequest] = [:],
+                           testFlight: DashboardTestFlight? = nil) -> [DashboardAppCaption] {
+        func linked(_ original: DashboardAppCaption, _ code: String) -> DashboardAppCaption {
+            var caption = original
+            if let testFlight, source == .asc {
+                caption = DashboardAppCaption(platform: original.platform, statuses: original.statuses,
+                    version: testFlight.version(for: code), localVersion: localVersions[code])
+                caption.testFlight = testFlight.scoped(to: code)
+            }
+            guard source == .asc, testFlight != nil || status?.submittedPlatforms?.contains(code) == true,
                   let comparison = caption.comparison, let appID = ascAppId, let request = requests[code],
                   request.platform?.ascPlatformValue == code, request.bundleID == bundleId else { return caption }
-            var result = caption
-            result.history = DashboardBuildHistory(project: request, appID: appID, store: comparison.store, local: comparison.local)
-            return result
+            caption.history = DashboardBuildHistory(project: request, appID: appID,
+                store: comparison.store, local: comparison.local, source: testFlight == nil ? .appStore : .testFlight)
+            return caption
         }
 
         let codes = DashboardPlatformPresentation.orderedCodes(platformCodes)
         let versions = primary == .unknown ? nil : status?.versionsByPlatform
-        if codes.count > 1, let versions, let summaries = status?.platformSummaries {
+        let summaries = status?.platformSummaries
+        if codes.count > 1, testFlight != nil || (versions != nil && summaries != nil) {
             return codes.map { code in
                 let state: DashboardAppStatus
-                switch summaries[code] {
+                switch summaries?[code] {
                 case "REJECTED": state = .rejected
                 case "IN_REVIEW": state = .pendingReview
                 case "LIVE_ON_STORE", "APPROVED": state = .live
@@ -313,7 +371,7 @@ extension DashboardAppRow {
                 default: state = .unknown
                 }
                 return linked(DashboardAppCaption(platform: DashboardPlatformPresentation.name(code),
-                    statuses: dashboardStatuses(primary: state), version: versions[code],
+                    statuses: dashboardStatuses(primary: state), version: versions?[code],
                     localVersion: state == .unknown ? nil : localVersions[code]), code)
             }
         }
