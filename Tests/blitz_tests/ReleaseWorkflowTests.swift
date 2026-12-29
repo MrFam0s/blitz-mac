@@ -25,6 +25,8 @@ private actor WorkflowMockAPI: ReleaseWorkflowAPI {
     var report = ReleaseWorkflowValidation(ready: true, blocking: 0, warnings: 0, unverified: 0, checkIDs: ["metadata.required"])
     var readinessFails = false
     var submitFails = false
+    var conflictPhase: ReleaseSubmissionPhase?
+    func encounterReview(at phase: ReleaseSubmissionPhase) { conflictPhase = phase }
     var pendingItemID: String?
     var retiredSubmission = false
     func recordPendingItem(_ id: String) { pendingItemID = id }
@@ -76,6 +78,10 @@ private actor WorkflowMockAPI: ReleaseWorkflowAPI {
     }
     func submit(_ target: ReleaseWorkflowTarget, expectedContentDigest: String, expectedFingerprintVersion: Int?, expectedReleaseMode: ReleaseWorkflowMode, resumingSubmissionID: String?,
                 progress: @escaping @Sendable (ReleaseSubmissionProgress) async throws -> Void) async throws -> String? {
+        if let conflictPhase {
+            try await progress(.init(phase: conflictPhase))
+            throw ReleaseWorkflowError.reviewConflict
+        }
         submissions += 1
         try await progress(.init(phase: .submitting, submissionID: "submission1", submissionItemID: pendingItemID))
         if submitFails { throw ReleaseWorkflowAPIError.httpStatus(503) }
@@ -396,6 +402,14 @@ private actor WorkflowSnapshotFixture {
         }
     }
 
+    var mediaState: String?
+    var secondMediaReview = false
+    var mixedReview = false
+    func configureMedia(state: String = "WAITING_FOR_REVIEW", second: Bool = false, mixed: Bool = false) {
+        mediaState = state
+        secondMediaReview = second
+        mixedReview = mixed
+    }
     var platformlessDraft: PlatformlessDraft?
     func configurePlatformlessDraft(_ value: PlatformlessDraft) { platformlessDraft = value }
     var retiredReview: [String: Any]?
@@ -515,6 +529,11 @@ private actor WorkflowSnapshotFixture {
                 if let platformlessDraft {
                     list = ["old-draft-a", "old-draft-b"].map { platformlessDraft.submission(id: $0, includeVersion: includeVersion) }
                 }
+                if let mediaState {
+                    for id in secondMediaReview ? ["media1", "media2"] : ["media1"] {
+                        list.append(mediaSubmission(id: id, state: mediaState))
+                    }
+                }
                 if let retiredReview { list.append(retiredReview) }
                 if existingSubmission || createdDraft {
                     var relationships = ["app": ["data": ["id": "app1", "type": "apps"]]]
@@ -531,6 +550,14 @@ private actor WorkflowSnapshotFixture {
                         "relationships": ["app": ["data": ["id": "app1", "type": "apps"]]]])
                 }
                 object = ["data": list]
+            case "/v1/reviewSubmissions/media1/items", "/v1/reviewSubmissions/media2/items":
+                let fields = url.queryItems?.first(where: { $0.name == "include" })?.value?.split(separator: ",") ?? []
+                if mediaState == "WAITING_FOR_REVIEW" || mediaState == "IN_REVIEW" {
+                    #expect(Set(fields).isSuperset(of: ["appStoreVersion", "appAssetLibraryVideo", "appAssetLibraryImage"]))
+                }
+                let video = mediaItem("v1")
+                let second = mixedReview ? mediaItem("v2", version: "version1") : mediaItem("v2")
+                object = ["data": [video, second]]
             case "/v1/reviewSubmissions/retired-review": object = ["data": try #require(retiredReview)]
             case "/v1/reviewSubmissions/retired-review/items": object = ["data": retiredItems]
             case "/v1/reviewSubmissions/old-draft-a", "/v1/reviewSubmissions/old-draft-b":
@@ -673,6 +700,153 @@ private func fixtureAdapter(_ fixture: WorkflowSnapshotFixture) -> ReleaseWorkfl
     #expect(version?["id"] == "version1")
 }
 
+private func mediaSubmission(id: String = "media1", state: String = "WAITING_FOR_REVIEW") -> [String: Any] {
+    ["type": "reviewSubmissions", "id": id, "attributes": ["platform": "IOS", "state": state,
+        "submittedDate": "2026-03-17T20:33:37.782Z"],
+     "relationships": ["app": ["data": ["type": "apps", "id": "app1"]]]]
+}
+
+private func mediaItem(_ id: String, image: Bool = false, version: String? = nil,
+                       extra: [String: Any] = [:]) -> [String: Any] {
+    let name = image ? "appAssetLibraryImage" : "appAssetLibraryVideo"
+    let versionLink: Any = version.map { ["type": "appStoreVersions", "id": $0] as Any } ?? NSNull()
+    var links: [String: Any] = ["appStoreVersion": ["data": versionLink],
+        "appAssetLibraryImage": ["data": NSNull()], "appAssetLibraryVideo": ["data": NSNull()]]
+    links[name] = ["data": ["id": id, "type": name + "s"]]
+    return ["type": "reviewSubmissionItems", "id": "item-" + id, "attributes": ["state": "READY_FOR_REVIEW"],
+            "relationships": links.merging(extra) { _, rhs in rhs }]
+}
+
+@Test(arguments: ["WAITING_FOR_REVIEW", "IN_REVIEW"])
+func releaseWorkflowSubmitsOnlyAppAlongsideStandaloneVideos(state: String) async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let fixture = WorkflowSnapshotFixture(), target = workflowTarget(root)
+    let adapter = fixtureAdapter(fixture)
+    await fixture.configureMedia(state: state)
+    let snapshot = try await adapter.snapshot(target)
+    #expect(!snapshot.hasSubmissionConflict && snapshot.submissionID == nil)
+    #expect(!snapshot.currentlySubmitted && !snapshot.canResumeSubmission)
+    let service = ReleaseWorkflowService(directory: root, api: adapter)
+    let plan = try await service.prepare(target: target, mode: .manual)
+    let validated = try await service.validate(operationID: plan.operationID, accountKey: target.accountKey)
+    try #require(validated.validation?.ready == true)
+    let sent = try await service.submit(operationID: plan.operationID, accountKey: target.accountKey,
+                                        confirmationDigest: plan.confirmationDigest)
+    #expect(sent.state == .submitted && sent.submissionID == "submission1" && sent.submissionItemID == "item1")
+    let checked = try await service.status(operationID: plan.operationID, accountKey: target.accountKey)
+    #expect(checked.submissionID == "submission1" && checked.submissionState == "WAITING_FOR_REVIEW")
+    let writes = await fixture.writes
+    #expect(writes.map(\.path) == ["/v1/reviewSubmissions", "/v1/reviewSubmissionItems", "/v1/reviewSubmissions/submission1"])
+    #expect(writes.allSatisfy { !String(decoding: $0.body ?? Data(), as: UTF8.self).contains("media1") })
+}
+
+@Test func releaseWorkflowOnlyExemptsProvenAssets() {
+    let target = workflowTarget(workflowDirectory())
+    func qualifies(_ items: [[String: Any]], _ review: [String: Any] = mediaSubmission()) -> Bool {
+        ReleaseSubmissionContents.isStandaloneMediaReview(review, items: items, target: target)
+    }
+    let image = mediaItem("picture", image: true)
+    #expect(qualifies([image, mediaItem("video")]))
+    #expect(!qualifies([]))
+    #expect(!qualifies([image, image]))
+    var duplicate = mediaItem("video")
+    duplicate["id"] = image["id"]
+    #expect(!qualifies([image, duplicate]))
+    duplicate["id"] = "another"
+    duplicate["relationships"] = image["relationships"]
+    #expect(!qualifies([image, duplicate]))
+    #expect(!qualifies([image, mediaItem("video", version: "version1")]))
+    #expect(!qualifies([image, mediaItem("video", version: "other")]))
+    for extra: [String: Any] in [
+        ["appEvent": ["data": ["type": "appEvents", "id": "foreign"]]],
+        ["inAppPurchaseVersion": ["data": ["type": "inAppPurchaseVersions", "id": "purchase"]]],
+        ["appAssetLibraryImage": ["data": ["type": "appAssetLibraryImages", "id": "also"]]],
+        ["reviewSubmission": ["data": ["type": "reviewSubmissions", "id": "another"]]],
+        ["appAssetLibraryVideo": ["data": ["type": "apps", "id": "wrong"]]],
+        ["appAssetLibraryVideo": ["data": NSNull()]],
+        ["appStoreVersion": ["links": ["related": "unexpanded"]]]
+    ] {
+        #expect(!qualifies([mediaItem("video", extra: extra)]))
+    }
+    var incomplete = mediaSubmission()
+    incomplete["attributes"] = ["platform": "IOS", "state": "IN_REVIEW"]
+    #expect(!qualifies([image], incomplete))
+    incomplete = mediaSubmission()
+    incomplete["relationships"] = ["app": ["data": ["type": "apps", "id": "other"]]]
+    #expect(!qualifies([image], incomplete))
+}
+
+@Test func releaseWorkflowBlocksAmbiguousOrCompetingReviewsBeforeWrites() async throws {
+    for (state, mixed, second, draft) in [
+        ("READY_FOR_REVIEW", false, false, false),
+        ("UNRESOLVED_ISSUES", false, false, false),
+        ("WAITING_FOR_REVIEW", true, false, false),
+        ("WAITING_FOR_REVIEW", false, true, false),
+        ("WAITING_FOR_REVIEW", false, false, true)
+    ] {
+        let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = WorkflowSnapshotFixture()
+        if draft { await fixture.configure(existing: true) }
+        await fixture.configureMedia(state: state, second: second, mixed: mixed)
+        let service = ReleaseWorkflowService(directory: root, api: fixtureAdapter(fixture))
+        do {
+            _ = try await service.prepare(target: workflowTarget(root), mode: .manual)
+            Issue.record("Unexpectedly allowed \(state)")
+        } catch ReleaseWorkflowError.reviewConflict {}
+        #expect(await fixture.writes.isEmpty)
+    }
+}
+
+@Test func releaseWorkflowLateConflictBeforeCreateRequiresValidationWithoutUnknownWrite() async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let api = WorkflowMockAPI(), service = ReleaseWorkflowService(directory: root, api: api)
+    let plan = try await service.prepare(target: workflowTarget(root), mode: .manual)
+    _ = try await service.validate(operationID: plan.operationID, accountKey: plan.target.accountKey)
+    await api.encounterReview(at: .checkingExisting)
+    do {
+        _ = try await service.submit(operationID: plan.operationID, accountKey: plan.target.accountKey,
+                                     confirmationDigest: plan.confirmationDigest)
+        Issue.record("Expected a competing review")
+    } catch ReleaseWorkflowError.reviewConflict {}
+    let record = try await service.loadRecord(operationID: plan.operationID)
+    #expect(record.state == .prepared && record.validation == nil && record.lastErrorCode == "review_conflict")
+    #expect(record.submissionProgress == nil && record.submissionID == nil)
+    #expect(await api.submissions == 0)
+}
+
+@Test func releaseWorkflowReviewConflictAfterCreateIntentStaysPending() async throws {
+    let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+    let api = WorkflowMockAPI(), service = ReleaseWorkflowService(directory: root, api: api)
+    let plan = try await service.prepare(target: workflowTarget(root), mode: .manual)
+    _ = try await service.validate(operationID: plan.operationID, accountKey: plan.target.accountKey)
+    await api.encounterReview(at: .creatingSubmission)
+    do {
+        _ = try await service.submit(operationID: plan.operationID, accountKey: plan.target.accountKey,
+                                     confirmationDigest: plan.confirmationDigest)
+        Issue.record("Expected an unconfirmed submission")
+    } catch let ReleaseWorkflowError.submissionFailed(diagnostic) {
+        #expect(diagnostic.category == "review_conflict")
+    }
+    let restarted = ReleaseWorkflowService(directory: root, api: api)
+    let record = try await restarted.loadRecord(operationID: plan.operationID)
+    #expect(record.state == .submissionPending && record.lastErrorCode == "submission_outcome_unknown")
+    #expect(record.submissionProgress?.phase == .creatingSubmission)
+    do {
+        _ = try await restarted.prepare(target: workflowTarget(root), mode: .manual)
+        Issue.record("Unexpectedly replaced an unconfirmed operation")
+    } catch ReleaseWorkflowError.uncertainOutcome {}
+}
+
+@Test(arguments: ["de", "en"])
+func releaseWorkflowReviewConflictExplainsWhereToCheck(language: String) {
+    L10n.$overrideLanguage.withValue(language) {
+        let message = ReleaseWorkflowError.reviewConflict.localizedDescription
+        #expect(message.contains(language == "de" ? "App-Prüfung" : "App Review"))
+        #expect(message.contains("App Store Connect"))
+        #expect(message != ReleaseWorkflowError.uncertainOutcome.localizedDescription)
+    }
+}
+
 @Test func releaseWorkflowAdapterSubmitsWithTwoEmptyPlatformlessDraftsOfPublishedVersion() async throws {
     let fixture = WorkflowSnapshotFixture(), target = workflowTarget(workflowDirectory())
     await fixture.configurePlatformlessDraft(.init())
@@ -707,9 +881,11 @@ private func fixtureAdapter(_ fixture: WorkflowSnapshotFixture) -> ReleaseWorkfl
     }
 }
 
-@Test func releaseWorkflowResumesItsEmptyDraftAlongsidePlatformlessPublishedDrafts() async throws {
+@Test(arguments: [false, true])
+func releaseWorkflowResumesItsEmptyDraftAlongsidePlatformlessPublishedDrafts(withMedia: Bool) async throws {
     let root = workflowDirectory(); defer { try? FileManager.default.removeItem(at: root) }
     let fixture = WorkflowSnapshotFixture()
+    if withMedia { await fixture.configureMedia() }
     await fixture.configurePlatformlessDraft(.init())
     let service = ReleaseWorkflowService(directory: root, api: fixtureAdapter(fixture))
     let record = try await service.prepare(target: workflowTarget(root), mode: .manual)

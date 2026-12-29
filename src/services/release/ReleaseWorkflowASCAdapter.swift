@@ -249,7 +249,8 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             guard existing.id == resumingSubmissionID, existing.canResume else { throw ReleaseWorkflowError.uncertainOutcome }
             submissionID = resumingSubmissionID
         } else {
-            guard !existing.conflict, ASCReleaseStatus.isEditable(before.appleState) else { throw ReleaseWorkflowError.uncertainOutcome }
+            guard !before.hasSubmissionConflict, !existing.conflict else { throw ReleaseWorkflowError.reviewConflict }
+            guard ASCReleaseStatus.isEditable(before.appleState) else { throw ReleaseWorkflowError.buildNotPrepared }
             try await progress(.init(phase: .creatingSubmission))
             let created = try await request("POST", "/v1/reviewSubmissions", body: ["data": [
                 "type": "reviewSubmissions", "attributes": ["platform": target.platform],
@@ -257,7 +258,9 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             guard let submission = created["data"] as? [String: Any],
                   submission["type"] as? String == "reviewSubmissions" else { throw ReleaseWorkflowAPIError.invalidResponse }
             submissionID = try Self.id(submission)
-            guard target.retiredSubmissionItems[submissionID] == nil else { throw ReleaseWorkflowError.uncertainOutcome }
+            guard target.retiredSubmissionItems[submissionID] == nil, submissionID != existing.mediaReviewID else {
+                throw ReleaseWorkflowError.uncertainOutcome
+            }
             try await progress(.init(phase: .submissionCreated, submissionID: submissionID))
         }
 
@@ -385,6 +388,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         var id: String?
         var state: String?
         var conflict = false
+        var mediaReviewID: String?
         var canResume = false
         var canResubmit = false
         var canResolve = false
@@ -398,6 +402,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         let submissions = try await all("/v1/reviewSubmissions", query: ["filter[app]": target.appID, "include": "app"])
         var matches: [(id: String, state: String, date: String, draft: Bool, resubmission: Bool, resolution: Bool, contents: ReleaseSubmissionContents)] = []
         var activeCount = 0
+        var mediaReviewID: String?
         var versions = appVersions
         for submission in submissions {
             guard let attributes = submission["attributes"] as? [String: Any],
@@ -409,8 +414,11 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
                 guard target.retiredSubmissionItems[id] == nil else { throw ReleaseWorkflowError.identityChanged }
                 continue
             }
-            let includes = target.reviewItems.isEmpty ? "appStoreVersion" :
+            var includes = target.reviewItems.isEmpty ? "appStoreVersion" :
                 "appStoreVersion,inAppPurchaseVersion,subscriptionVersion,subscriptionGroupVersion"
+            if state == "WAITING_FOR_REVIEW" || state == "IN_REVIEW" {
+                includes += ",appAssetLibraryImage,appAssetLibraryVideo"
+            }
             let items = try await all("/v1/reviewSubmissions/\(id)/items", query: ["include": includes])
             if platform != nil, let previousItemID = target.retiredSubmissionItems[id] {
                 guard Self.isRetired(submission, items: items, previousItemID: previousItemID, target: target) else {
@@ -442,6 +450,13 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
                 }
                 continue
             }
+            // Exclude the verified media-only review from both the app slot
+            // and the candidates for confirmation, recovery or resubmission.
+            if ReleaseSubmissionContents.isStandaloneMediaReview(submission, items: items, target: target) {
+                guard mediaReviewID == nil else { throw ReleaseWorkflowError.reviewConflict }
+                mediaReviewID = id
+                continue
+            }
             if state != "COMPLETE" { activeCount += 1 }
             let contents = ReleaseSubmissionContents(items: items, target: target, submissionID: id)
             let forReview = Self.relationshipID(submission, "appStoreVersionForReview")
@@ -462,9 +477,9 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             matches.append((id, state, submittedDate, draft, resubmission, resolution, contents))
         }
         let active = matches.filter { $0.state != "COMPLETE" }
-        guard active.count <= 1 else { throw ReleaseWorkflowAPIError.invalidResponse }
+        guard active.count <= 1 else { throw ReleaseWorkflowError.reviewConflict }
         let chosen = active.first ?? matches.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }.first
-        return SubmissionContext(id: chosen?.id, state: chosen?.state, conflict: activeCount > 0,
+        return SubmissionContext(id: chosen?.id, state: chosen?.state, conflict: activeCount > 0, mediaReviewID: mediaReviewID,
             canResume: activeCount == 1 && chosen?.draft == true,
             canResubmit: activeCount == 1 && chosen?.resubmission == true,
             canResolve: activeCount == 1 && chosen?.resolution == true, itemStates: chosen?.contents.itemStates ?? [:], itemID: chosen?.contents.appItemID,

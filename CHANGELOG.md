@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.101 (build 133)
+
+- Allow an app version to proceed while Apple reviews a separate submission containing only verified Asset Library videos or images.
+- Point to App Review when a competing submission or draft is open. Keep the retry lock for writes whose outcome is unknown.
+
 ## 1.0.101 (build 132)
 
 - Switch between App Store and TestFlight comparisons on the dashboard. Each platform uses its latest valid, unexpired beta upload. Store status and submission history stay independent.
