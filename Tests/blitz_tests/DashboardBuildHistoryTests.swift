@@ -123,6 +123,58 @@ private extension DashboardBuildHistory.Result {
         #expect(refreshed.range?.commits == range.commits)
     }
 
+    @Test func betaAndStoreUseDifferentCommitRanges() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let submitted = try await f.commit("App Store")
+        let upload = try await f.commit("Beta", ["App.swift": "beta"])
+        let new = try await f.commit("After beta", ["App.swift": "changed again"])
+        try f.publish([f.record(submitted), f.record(upload, number: "70", id: "beta")])
+        let store = try await f.request().load(history: f.history)
+        #expect(store.range?.commits.map(\.id) == [new, upload])
+        var beta = f.request(buildID: "beta", number: "70", version: "1.10")
+        beta.source = .testFlight
+        let result = try await beta.load(history: f.history)
+        #expect(result.range?.commits.map(\.id) == [new])
+        var wrongTrain = f.request(buildID: "beta", number: "70", version: "1.9")
+        wrongTrain.source = .testFlight
+        let wrong = try await wrongTrain.load(history: f.history)
+        #expect(wrong.isUnavailable)
+    }
+
+    @Test func linkedProjectInsideRepositoryKeepsItsOwnBetaHistory() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let upload = try await f.commit("TestFlight", ["ios/Example/App.swift": "v1"])
+        let link = f.path.appendingPathComponent("Xcode Project")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: f.repo.appendingPathComponent("ios/Example"))
+        let data = try JSONEncoder().encode([f.record(upload)])
+        let update = try await f.commit("App change", ["ios/Example/App.swift": "v2",
+            "ios/Example/docs/blitz-builds.json": String(decoding: data, as: UTF8.self)])
+        try await f.commit("Unrelated", ["other/Tool.swift": "tool"])
+        let beta = DashboardBuildHistory(project: .init(path: link.path, bundleID: "org.example.App",
+            platform: .iOS, configuration: "Release"), appID: "123", store: f.request(version: "1.10").store,
+            local: f.request().local, source: .testFlight)
+        let result = try await beta.load(history: f.history)
+        #expect(result.range?.commits.map(\.id) == [update])
+    }
+
+    @Test func lowerBetaVersionAndLaterBuildRequireVerifiedAncestry() async throws {
+        let f = try await Fixture()
+        defer { f.cleanUp() }
+        let uploaded = try await f.commit("Earlier upload")
+        let local = try await f.commit("Later development build", ["App.swift": "local"])
+        var beta = f.request(version: "2.0")
+        beta.source = .testFlight
+        let unverified = try await beta.load(history: f.history)
+        #expect(unverified.isUnavailable)
+        let record = BuildSource(appID: "123", bundleID: "org.example.App", platform: "IOS",
+            version: "2.0", buildNumber: "63", commit: uploaded, dirty: false, buildID: "matched")
+        try f.publish([record])
+        let result = try await beta.load(history: f.history)
+        #expect(result.range?.commits.map(\.id) == [local])
+    }
+
     @Test func olderLocalProjectGetsANoticeAndNoCommits() async throws {
         let f = try await Fixture()
         defer { f.cleanUp() }

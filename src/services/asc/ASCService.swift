@@ -421,14 +421,25 @@ final class AppStoreConnectService {
         try await fetchTestFlightBuilds(appId: appId, groupId: nil)
     }
 
-    private func fetchTestFlightBuilds(appId: String, groupId: String?) async throws -> [ASCBuild] {
+    /// The dashboard only needs the release train and build identity of current uploads.
+    func fetchDashboardTestFlightBuilds(appId: String) async throws -> [ASCBuild] {
+        try await fetchTestFlightBuilds(appId: appId, groupId: nil, dashboard: true)
+    }
+
+    private func fetchTestFlightBuilds(appId: String, groupId: String?, dashboard: Bool = false) async throws -> [ASCBuild] {
         var query = [
             URLQueryItem(name: "filter[app]", value: appId),
             URLQueryItem(name: "sort", value: "-uploadedDate"),
             URLQueryItem(name: "limit", value: "200"),
-            URLQueryItem(name: "include", value: "preReleaseVersion,app,buildBetaDetail"),
-            URLQueryItem(name: "fields[builds]", value: "version,uploadedDate,processingState,expirationDate,expired,minOsVersion,iconAssetToken,app,preReleaseVersion,buildBetaDetail")
+            URLQueryItem(name: "include", value: dashboard ? "preReleaseVersion,app" : "preReleaseVersion,app,buildBetaDetail"),
+            URLQueryItem(name: "fields[builds]", value: dashboard
+                ? "version,uploadedDate,processingState,expirationDate,expired,app,preReleaseVersion"
+                : "version,uploadedDate,processingState,expirationDate,expired,minOsVersion,iconAssetToken,app,preReleaseVersion,buildBetaDetail")
         ]
+        if dashboard {
+            query.append(URLQueryItem(name: "filter[processingState]", value: "VALID"))
+            query.append(URLQueryItem(name: "filter[expired]", value: "false"))
+        }
         if let groupId { query.append(URLQueryItem(name: "filter[betaGroups]", value: groupId)) }
         var builds: [ASCBuild] = []
         var seenIDs: Set<String> = []

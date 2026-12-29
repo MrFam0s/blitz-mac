@@ -344,3 +344,14 @@
 "Der eingereichte Build lässt sich keinem lokalen Commit sicher zuordnen." = "The submitted build could not be reliably matched to a local commit.";
 "Keine neuen Commits seit dieser Einreichung." = "No new commits since this submission.";
 "Neue Commits im Detail" = "View new commit details";
+
+"Versionen vergleichen" = "Compare versions";
+"Vergleiche den lokalen Stand mit dem App Store oder dem zuletzt hochgeladenen gültigen TestFlight-Build. Der App-Store-Status bleibt sichtbar." = "Compare the local version with the App Store or the latest valid TestFlight upload. App Store status stays visible.";
+"TestFlight wird geladen …" = "Loading TestFlight…";
+"TestFlight nicht abrufbar" = "TestFlight unavailable";
+"Kein gültiger TestFlight-Build" = "No valid TestFlight build";
+"Neuerer Stand in TestFlight" = "Newer build in TestFlight";
+"Seit TestFlight-Build {0}" = "Since TestFlight build {0}";
+"TestFlight {0} · Lokal {1}" = "TestFlight {0} · Local {1}";
+"Der TestFlight-Build lässt sich keinem lokalen Commit sicher zuordnen." = "The TestFlight build could not be matched reliably to a local commit.";
+"Keine neuen Commits seit diesem TestFlight-Build." = "No new commits since this TestFlight build.";

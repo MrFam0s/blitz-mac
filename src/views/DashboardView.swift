@@ -10,6 +10,8 @@ struct DashboardView: View {
     @State private var localVersions: [DashboardLocalVersionRequest: DashboardVersionInfo] = [:]
     @State private var activationRevision = 0
     @State private var visibilityError: String?
+    @AppStorage("dashboard.comparisonSource") private var comparisonSource = DashboardComparisonSource.appStore
+    @State private var betaSnapshot: (key: DashboardTestFlightRequest, builds: [String: DashboardTestFlight])?
     @AppStorage("dashboard.sortField") private var sortField = DashboardAppSortField.name
     @AppStorage("dashboard.sortDirection") private var sortDirection = DashboardAppSortDirection.ascending
     @AppStorage("dashboard.entryIconSize") private var storedIconSize = DashboardEntrySize.defaultIconSize
@@ -200,6 +202,10 @@ struct DashboardView: View {
     private var myAppsContent: some View {
         let rows = appRows
         let sections = DashboardAppOrdering.platformSections(for: displayedRows(rows))
+        let betaRequest = testFlightRequest(rows: rows)
+        let betaBuilds = betaSnapshot?.key == betaRequest ? betaSnapshot?.builds : nil
+        let pendingBeta: DashboardTestFlight = dashboardSummary.isLoadingSummary || (betaRequest != nil && betaBuilds == nil)
+            ? .loading : .unavailable
         // Wait for the first Store list before treating every project as local.
         let linkedRows = dashboardSummary.hasLoadedSummary || dashboardSummary.loadIssue != nil ? rows : []
         let scan = LocalVersionScan(requests: linkedRows.reduce(into: [:]) { requests, row in
@@ -212,10 +218,7 @@ struct DashboardView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(summaryLine)
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    DashboardComparisonBar(summary: summaryLine, source: $comparisonSource)
                 }
 
                 if !sections.isEmpty {
@@ -227,7 +230,10 @@ struct DashboardView: View {
                             Section {
                                 ForEach(section.rows) { row in
                                     let local = scan.requests[row.id]?.compactMapValues { localVersions[$0] } ?? [:]
-                                    appCard(row: row, local: local, requests: scan.requests[row.id] ?? [:])
+                                    let beta = row.ascAppId.flatMap { betaBuilds?[$0] }
+                                    appCard(row: row, local: local, requests: scan.requests[row.id] ?? [:],
+                                        testFlight: comparisonSource == .testFlight && row.source == .asc
+                                            ? beta ?? pendingBeta : nil)
                                 }
                             } header: {
                                 HStack(spacing: 10) {
@@ -300,10 +306,32 @@ struct DashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             activationRevision += 1
         }
+        .task(id: betaRequest) {
+            guard let betaRequest, let service = appState.ascManager.service else {
+                betaSnapshot = nil
+                return
+            }
+            let builds = await betaRequest.load(fetch: service.fetchDashboardTestFlightBuilds(appId:))
+            guard !Task.isCancelled, betaRequest == testFlightRequest(rows: appRows) else { return }
+            betaSnapshot = (betaRequest, builds)
+        }
         .task(id: scan) {
             let values = await DashboardLocalVersionRequest.resolve(scan.requests.values.flatMap(\.values))
             if !Task.isCancelled { localVersions = values }
         }
+    }
+
+    private func testFlightRequest(rows: [DashboardAppRow]) -> DashboardTestFlightRequest? {
+        guard comparisonSource == .testFlight, let date = dashboardSummary.refreshedAt,
+              !dashboardSummary.isShowingSavedData, !dashboardSummary.isLoadingSummary,
+              dashboardSummary.hasLoadedSummary, dashboardSummary.cacheKey == summaryHydrationKey,
+              appState.ascManager.service != nil else { return nil }
+        let appIDs = rows.compactMap { row -> String? in
+            guard row.source == .asc, let bundle = row.bundleId, visibility.isHidden(row) == showsHiddenApps,
+                  !dashboardSummary.unavailableStatusBundleIDs.contains(bundle) else { return nil }
+            return row.ascAppId
+        }
+        return DashboardTestFlightRequest(account: summaryHydrationKey, refreshedAt: date, appIDs: appIDs.sorted())
     }
 
     private var entrySizeControl: some View {
@@ -376,7 +404,7 @@ struct DashboardView: View {
 
     @ViewBuilder
     private func appCard(row: DashboardAppRow, local: [String: DashboardVersionInfo],
-                         requests: [String: DashboardLocalVersionRequest]) -> some View {
+                         requests: [String: DashboardLocalVersionRequest], testFlight: DashboardTestFlight?) -> some View {
         let isSelected = row.projectLinks?.contains(where: {
             $0.projectId == appState.activeProjectId && $0.targetId == appState.activeProject?.selectedReleaseTarget?.id
         }) ?? (row.linkedProjectId != nil && row.linkedProjectId == appState.activeProjectId)
@@ -384,7 +412,7 @@ struct DashboardView: View {
 
         let status = DashboardAppOrdering.status(for: row, unavailableStatusBundleIDs: dashboardSummary.unavailableStatusBundleIDs)
         let captions = row.dashboardCaptions(primary: status, localVersions: local,
-            requests: dashboardSummary.isShowingSavedData ? [:] : requests)
+            requests: dashboardSummary.isShowingSavedData ? [:] : requests, testFlight: testFlight)
         let caption = captions.map(\.description).joined(separator: "\n")
         let platformHelp = row.dashboardPlatformHelp(includeStatuses: status != .unknown && captions.count == 1)
         let details = [caption, platformHelp, sortField == .modified ? row.dashboardDateHelp : nil]

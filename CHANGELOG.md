@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.101 (build 132)
+
+- Switch between App Store and TestFlight comparisons on the dashboard. Each platform uses its latest valid, unexpired beta upload. Store status and submission history stay independent.
+- Show committed changes since the selected TestFlight build when the upload maps to a verified Git revision, including projects linked into a subdirectory of a repository.
+
 ## 1.0.101 (build 131)
 
 - Show committed changes since the last verified App Store submission for each platform. Keep the preview hidden for drafts, uncertain matches and empty comparisons. Show a short notice when the store is ahead.

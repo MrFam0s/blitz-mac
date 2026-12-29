@@ -120,10 +120,14 @@ struct DashboardHistoryView: View {
         }
     }
 
+    private var isBeta: Bool { request.source == .testFlight }
+
     private var title: String {
         switch result {
         case .storeAhead:
-            return L10n.tr("Neuerer Stand bei Apple")
+            return isBeta ? L10n.tr("Neuerer Stand in TestFlight") : L10n.tr("Neuerer Stand bei Apple")
+        case .changes where isBeta:
+            return L10n.tr("Seit TestFlight-Build \(request.store.buildNumber ?? "—")")
         case .changes:
             return L10n.tr("Seit der Einreichung von Build \(request.store.buildNumber ?? "—")")
         default:
@@ -138,14 +142,17 @@ struct DashboardHistoryView: View {
             let local = request.local
             let submittedVersion = "\(apple.version) (\(apple.buildNumber ?? "—"))"
             let localVersion = "\(local.version) (\(local.buildNumber ?? "—"))"
-            Text(L10n.tr("Eingereicht \(submittedVersion) · Lokal \(localVersion)"))
+            Text(isBeta ? L10n.tr("TestFlight \(submittedVersion) · Lokal \(localVersion)")
+                        : L10n.tr("Eingereicht \(submittedVersion) · Lokal \(localVersion)"))
                 .foregroundStyle(.secondary)
         case .unavailable:
-            Text(L10n.tr("Der eingereichte Build lässt sich keinem lokalen Commit sicher zuordnen."))
+            Text(isBeta ? L10n.tr("Der TestFlight-Build lässt sich keinem lokalen Commit sicher zuordnen.")
+                        : L10n.tr("Der eingereichte Build lässt sich keinem lokalen Commit sicher zuordnen."))
                 .foregroundStyle(.secondary)
         case let .changes(range):
             if range.commits.isEmpty {
-                Text(L10n.tr("Keine neuen Commits seit dieser Einreichung.")).foregroundStyle(.secondary)
+                Text(isBeta ? L10n.tr("Keine neuen Commits seit diesem TestFlight-Build.")
+                            : L10n.tr("Keine neuen Commits seit dieser Einreichung.")).foregroundStyle(.secondary)
             } else {
                 changes(range)
             }

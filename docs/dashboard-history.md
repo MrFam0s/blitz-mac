@@ -1,35 +1,46 @@
 # Git history on the dashboard
 
-Hover over a differing version line to see up to five recent commits affecting
-app files since the last confirmed App Store submission for that platform.
-Click the line for all commits in that comparison, including changes to
-documentation, project settings, tests, tooling and store metadata. The rest
-of the card opens the project as usual. The categories come from file paths.
-A mixed commit stays visible even if its title sounds cosmetic.
+Use **App Store** (the default) or **TestFlight** above the dashboard cards
+to choose the comparison. Blitz remembers the choice. Status, counts, sorting
+and availability always describe the App Store.
 
-- When the version and build match, the card keeps its usual help.
-- A newer App Store version or build gets a short notice. Versions are compared
-  numerically before build numbers, which can restart with a new version.
-- For a newer local project, Blitz needs a submitted store version and an
-  exact match between its Apple build ID and a Git commit. The comparison
-  excludes that commit and includes subsequent committed work through the
-  current checkout. Each page uses the same two revisions.
-- Uncommitted files stay out of both views. A TestFlight upload or a draft
-  awaiting submission never advances the baseline. A draft can still appear
-  on a card without an earlier submission.
-- Missing, conflicting or unconfirmed evidence leaves the hover preview
-  hidden. Click a differing submitted version for a short explanation. An
-  empty comparison also stays hidden.
+- **App Store** compares against the last confirmed submission for that
+  platform. A draft can appear on a card without an earlier submission.
+  Neither a draft nor a later beta upload advances the submission baseline.
+- **TestFlight** compares against the most recently uploaded valid, unexpired
+  build for the same app and platform. Blitz reads its upload time, version
+  and build number from Apple when this mode is selected. This doesn't imply
+  approval or availability to any tester group. Loading, failed lookups and
+  missing eligible uploads have separate labels. None uses the store draft
+  as a substitute.
+- A matching version and build keep the usual help. A newer remote version
+  or build gets a short notice. Versions are compared numerically before build
+  numbers, which can restart with a new version. In TestFlight mode a lower
+  local version with a higher build number can still show committed changes
+  if the uploaded source is a proven ancestor of the local checkout.
+
+Hover over a differing version line for up to five recent commits affecting
+app files since the selected build. Click it for all commits in that range,
+including documentation, project settings, tests, tooling and store metadata.
+File paths determine the categories. Mixed commits stay visible even when
+their titles sound cosmetic. The rest of the card opens the project as usual.
+
+The comparison starts after the source commit and ends at the checked-out
+commit. Each page uses the same two revisions. Uncommitted files stay out
+of both views. Missing or conflicting evidence and empty comparisons leave
+the hover preview hidden. Click a differing version with an eligible baseline
+for a short explanation.
 
 ## Matching a build
 
-Blitz reads Git locally on demand. The comparison requires the selected
-platform's App Review or distribution state, the Apple app ID, bundle ID,
-platform, build number, Apple build ID and a unique ancestor of the local
-commit. The selected store version and the binary marketing version can differ.
-A version tag, an upload reservation, an estimated match or an unverified
-checkout is insufficient. A failed dashboard refresh suppresses comparisons
-for the affected apps.
+Blitz reads Git locally on demand. Both comparisons require the Apple app
+ID, bundle ID, platform, build number, Apple build ID and a unique ancestor
+of the local commit. The App Store comparison requires an App Review or
+distribution state. Its store version may differ from the binary version.
+TestFlight requires an exact binary marketing version and uses only upload
+receipts or verified historical mappings. A version tag alone, an upload
+reservation or an estimated match does not establish a baseline. A failed
+dashboard refresh suppresses comparisons for the affected apps.
 
 Blitz records the Git revision before and after archiving. A verified IPA or
 PKG export gets a private receipt under `~/.blitz/build-history/`. During
