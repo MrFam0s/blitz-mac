@@ -20,6 +20,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
     typealias Request = (String, String, [String: String], Data?) async throws -> ASCDaemonClient.HTTPResponse
     typealias CLI = ([String]) async throws -> (exitCode: Int, stdout: String, stderr: String)
     let accountKey: String
+    let searchRecovery: SearchMediaRecovery?
     private let transport: Request
     private let cli: CLI
     private let loadBuild: (String) async throws -> ASCBuild
@@ -28,6 +29,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
 
     init(credentials: ASCCredentials, validateContext: @escaping () async throws -> Void = {}) {
         accountKey = "\(credentials.issuerId):\(credentials.keyId)"
+        searchRecovery = SearchMediaRecovery(directory: BlitzPaths.root.appendingPathComponent("search-media-recovery"))
         let client = ASCDaemonClient(credentials: credentials)
         let service = AppStoreConnectService(credentials: credentials)
         transport = { try await client.request(method: $0, path: $1, headers: $2, body: $3) }
@@ -41,10 +43,11 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
     }
 
     /// All integration tests inject transports; no credentials or real Apple calls are needed.
-    init(accountKey: String, transport: @escaping Request, cli: @escaping CLI,
+    init(accountKey: String, searchRecovery: SearchMediaRecovery? = nil, transport: @escaping Request, cli: @escaping CLI,
          loadBuild: @escaping (String) async throws -> ASCBuild,
          validateContext: @escaping () async throws -> Void = {},
          readinessReport: ((ReleaseWorkflowTarget) async throws -> ReleaseReadinessPayload)? = nil) {
+        self.searchRecovery = searchRecovery
         self.accountKey = accountKey; self.transport = transport; self.cli = cli
         self.loadBuild = loadBuild; self.validateContext = validateContext
         self.readinessReport = readinessReport
@@ -127,6 +130,18 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             localized.append(item)
         }
         protected["localizations"] = localized
+        let searchMedia = try await searchSlots(localizations)
+        let searchScope = SearchMediaScope(accountKey: accountKey, appId: target.appID, bundleId: target.bundleID,
+                                           platform: target.platform, versionId: target.versionID)
+        // An interrupted type change requires explicit reconciliation through
+        // search-media, even when the previous placement still looks active.
+        if try searchRecovery?.read(searchScope) != nil {
+            throw SearchMediaError.unconfirmed
+        }
+        // Keep pre-upgrade fingerprints compatible when all organic search slots are empty.
+        if searchMedia.contains(where: { $0.asset != nil }) {
+            protected["searchMedia"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(searchMedia))
+        }
         var infos: [[String: Any]] = []
         for info in try await all("/v1/apps/\(target.appID)/appInfos", query: ["include":
             "primaryCategory,primarySubcategoryOne,primarySubcategoryTwo,secondaryCategory,secondarySubcategoryOne,secondarySubcategoryTwo"])
@@ -167,7 +182,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
             submissionItemsComplete: submission.complete, reviewItemIDs: submission.reviewItemIDs,
             reviewProductsReady: reviewProductsReady, canResubmitSubmission: submission.canResubmit,
             canResolveSubmission: submission.canResolve, submissionItemStates: submission.itemStates,
-            priorIncompleteAgeRatings: fingerprints.incompleteAgeRatings)
+            priorIncompleteAgeRatings: fingerprints.incompleteAgeRatings, searchMedia: searchMedia)
     }
 
     func readiness(_ target: ReleaseWorkflowTarget) async throws -> ReleaseWorkflowValidation {
@@ -640,7 +655,7 @@ final class ReleaseWorkflowASCAdapter: ReleaseWorkflowAPI {
         _ = try await request("POST", "/v1/inAppPurchaseAvailabilities", body: ["data": data])
     }
 
-    private func request(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
+    func request(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
         try Task.checkCancellation()
         try await validateContext()
         let response = try await transport(method, path,

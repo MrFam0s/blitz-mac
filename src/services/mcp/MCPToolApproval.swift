@@ -32,6 +32,8 @@ extension MCPRegistry {
         case "asc_set_credentials":
             return .query
         case "store_iap_availability_get", "store_china_declarations_get", "store_previews_list", "store_availability_get", "store_customer_reviews_list": return .query
+        case "store_search_media_list": return .query
+        case "store_search_media_set": return .ascSearchMediaMutation
         case "store_review_contact_prepare", "store_review_threads_list": return .query
         case "store_review_contact_open", "store_review_contact_receipt": return .query
         case "store_review_contact_send": return .ascReviewContact

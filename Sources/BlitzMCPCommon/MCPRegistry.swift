@@ -7,6 +7,12 @@ package enum MCPRegistry {
     /// Returns all tool definitions for the MCP tools/list response
     package static func allTools() -> [[String: Any]] {
         var tools: [[String: Any]] = []
+        let searchPlan: [String: Any] = ["type": "array", "maxItems": 100, "minItems": 1,
+            "description": "Assert the planned organic search placements before preparation, one per requested locale. All actual locales are bound into the release.",
+            "items": ["type": "object", "additionalProperties": false,
+                "properties": ["locale": ["type": "string"], "mediaType": ["type": "string", "enum": ["IMAGE", "VIDEO"]],
+                               "assetId": ["type": "string"]],
+                "required": ["locale", "mediaType", "assetId"]]]
 
         tools.append(tool(
             name: "get_release_targets",
@@ -32,6 +38,7 @@ package enum MCPRegistry {
                 "accountKey": ["type": "string", "description": "Expected nonsecret issuerId:keyId fingerprint."],
                 "versionId": ["type": "string"], "buildId": ["type": "string"],
                 "releaseMode": ["type": "string", "enum": ["MANUAL", "AFTER_APPROVAL"]],
+                "expectedSearchMedia": searchPlan,
                 "reviewItems": ["type": "array", "maxItems": 199, "uniqueItems": true,
                     "description": "Exact additional product metadata versions authorized for this same submission. Omit or [] for app-only. Use version resource IDs, never parent product IDs or productId strings. Include a new subscription group's version with its selected subscription version(s).",
                     "items": ["type": "object", "additionalProperties": false,
@@ -47,6 +54,7 @@ package enum MCPRegistry {
             description: "Read-only preparation for the exact previously acknowledged review. Preserves the original app/build/product set and release mode in a new operation/digest. Rejected items require resolveRejectedItems=true only after their corrections have been verified and authorized; this binds the exact item IDs to the plan without writing to Apple. Validate and explicitly submit the returned operation to resolve those items then resubmit that same review. A message reply alone proves neither resolution nor resubmission. Never retries an uncertain final submit.",
             properties: ["operationId": ["type": "string"], "accountKey": ["type": "string"],
                          "submissionId": ["type": "string"], "releaseTargetId": ["type": "string"],
+                         "expectedSearchMedia": searchPlan,
                          "resolveRejectedItems": ["type": "boolean", "description": "Default false. Include only after verifying the rejected items' corrections and authorization to mark them resolved and resubmit. Preparation itself performs no Apple writes; inspect the returned exact resolution plan before confirming submit."]],
             required: ["operationId", "accountKey", "submissionId"]
         ))

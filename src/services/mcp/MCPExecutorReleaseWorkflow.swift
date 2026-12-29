@@ -49,7 +49,8 @@ extension MCPExecutor {
                 throw MCPServerService.MCPError.invalidToolArgs
             }
             try await Self.verifyRegisteredReleaseTarget(target)
-            record = try await service(for: target).prepare(target: target, mode: mode)
+            record = try await service(for: target).prepare(target: target, mode: mode,
+                expectedSearchMedia: try ReleaseWorkflowArguments.searchMedia(arguments))
         } else {
             let id = try string("operationId")
             let saved = try await service().loadRecord(operationID: id)
@@ -68,7 +69,8 @@ extension MCPExecutor {
             case "release_prepare_resubmission":
                 record = try await service.prepareResubmission(operationID: id, accountKey: accountKey,
                     submissionID: string("submissionId"),
-                    resolveRejectedItems: ReleaseWorkflowArguments.optionalBoolean("resolveRejectedItems", arguments: arguments))
+                    resolveRejectedItems: ReleaseWorkflowArguments.optionalBoolean("resolveRejectedItems", arguments: arguments),
+                    expectedSearchMedia: try ReleaseWorkflowArguments.searchMedia(arguments))
             case "release_status": record = try await service.status(operationID: id, accountKey: accountKey)
             case "release_validate": record = try await service.validate(operationID: id, accountKey: accountKey)
             case "release_submit":
@@ -129,9 +131,9 @@ enum ReleaseWorkflowArguments {
         switch name {
         case "release_prepare":
             allowed = ["projectId", "projectPath", "releaseTargetId", "appId", "bundleId", "platform",
-                       "accountKey", "versionId", "buildId", "releaseMode", "reviewItems"]
+                       "accountKey", "versionId", "buildId", "releaseMode", "reviewItems", "expectedSearchMedia"]
         case "release_prepare_resubmission":
-            allowed = ["operationId", "accountKey", "releaseTargetId", "submissionId", "resolveRejectedItems"]
+            allowed = ["operationId", "accountKey", "releaseTargetId", "submissionId", "resolveRejectedItems", "expectedSearchMedia"]
         case "release_prepare_draft_refresh":
             allowed = ["operationId", "accountKey", "releaseTargetId", "submissionId", "confirmationDigest"]
         case "release_validate", "release_status":
@@ -150,6 +152,23 @@ enum ReleaseWorkflowArguments {
             throw MCPServerService.MCPError.invalidToolArgs
         }
         return number.boolValue
+    }
+
+    static func searchMedia(_ arguments: [String: Any]) throws -> [SearchMediaExpectation] {
+        guard let value = arguments["expectedSearchMedia"] else { return [] }
+        guard let items = value as? [[String: String]], (1...100).contains(items.count) else {
+            throw MCPServerService.MCPError.invalidToolArgs
+        }
+        var seen = Set<String>()
+        return try items.map { item in
+            guard Set(item.keys) == ["locale", "assetId", "mediaType"], let locale = item["locale"],
+                  SearchMediaSlot.validLocale(locale), seen.insert(locale.lowercased()).inserted,
+                  let assetId = item["assetId"], ReleaseWorkflowTarget.validID(assetId),
+                  let kind = SearchMediaKind(rawValue: item["mediaType"] ?? "") else {
+                throw MCPServerService.MCPError.invalidToolArgs
+            }
+            return SearchMediaExpectation(locale: locale, mediaType: kind, assetId: assetId)
+        }
     }
 
     static func reviewItems(_ arguments: [String: Any]) throws -> [ReleaseReviewItem] {

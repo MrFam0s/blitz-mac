@@ -341,3 +341,12 @@
 "Enter a response of 1 to 5,970 characters." = "Enter a response of 1 to 5,970 characters.";
 "The result of submitting the response is unknown. Refresh the review before trying again." = "The result of submitting the response is unknown. Refresh the review before trying again.";
 "Review limit must be between 1 and 200." = "Review limit must be between 1 and 200.";
+"Das Suchmedium für {0} ist nicht eindeutig oder noch nicht aktiv. Prüfe die Suchergebnisse in App Store Connect." = "The search placement for {0} is ambiguous or not yet active. Check Search Results in App Store Connect.";
+"Das Suchmedium für {0} stimmt nicht mit der geplanten Zuordnung überein. Prüfe die Version vor der Einreichung." = "The search media for {0} differs from the planned selection. Check the version before submitting.";
+"Suchmedien können nur im bearbeitbaren Versionsentwurf geändert werden." = "Search media can only be changed on an editable version draft.";
+"Das Medium ist für diese App und den Suchplatz nicht als genehmigt und kompatibel bestätigt." = "The asset could not be verified as approved for this app and compatible with the search placement.";
+"Die Suchplatzierung hat sich geändert. Lies die aktuelle Zuordnung erneut ein." = "The search placement has changed. Read the current selection again.";
+"Der Wechsel des Suchmediums ist ungeklärt. Prüfe die Zuordnung mit „search-media list“, bevor du fortfährst." = "The search media change is unconfirmed. Check the selection with “search-media list” before continuing.";
+"Apple hat das neue Suchmedium abgelehnt. Die bisherige Zuordnung wurde wiederhergestellt und geprüft." = "Apple rejected the new search media. The previous selection was restored and verified.";
+"Suchbilder und Suchvideos im Entwurf ändern" = "Change search images and videos in drafts";
+"Suchmedium für {0} im Entwurf ändern? Bei einem Typwechsel wird die alte Zuordnung zuerst gelöst. {1} · {2} · {3}" = "Change the draft search asset for {0}? Changing media type removes the previous placement first. {1} · {2} · {3}";

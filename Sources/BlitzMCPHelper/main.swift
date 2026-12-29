@@ -27,6 +27,10 @@ struct BlitzMCPHelper {
         )
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
+            if arguments == ["search-media", "--help"] {
+                print(BlitzReleaseCLI.searchMediaHelp)
+                return
+            }
             if arguments == ["review", "--help"] {
                 print(BlitzReleaseCLI.reviewHelp)
                 return

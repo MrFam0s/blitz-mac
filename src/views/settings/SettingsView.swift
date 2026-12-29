@@ -36,6 +36,7 @@ struct SettingsView: View {
         (.ascScreenshotMutation, L10n.tr("Screenshots hochladen")),
         (.ascComplianceMutation, L10n.tr("Erklärungen für Festlandchina abgeben")),
         (.ascPreviewMutation, L10n.tr("Vorschauvideos und Poster ändern")),
+        (.ascSearchMediaMutation, L10n.tr("Suchbilder und Suchvideos im Entwurf ändern")),
         (.ascAvailabilityMutation, L10n.tr("Vertriebsländer ändern")),
         (.ascIAPSaleMutation, L10n.tr("Verkauf einzelner In-App-Käufe ändern")),
         (.ascReviewContact, L10n.tr("Neue Supportanfragen an Apple senden")),

@@ -341,3 +341,12 @@
 "Enter a response of 1 to 5,970 characters." = "Gib einen Antworttext mit höchstens 5.970 Zeichen ein.";
 "The result of submitting the response is unknown. Refresh the review before trying again." = "Es ist unklar, ob Apple die Antwort übernommen hat. Aktualisiere die Rezension vor einem erneuten Versuch.";
 "Review limit must be between 1 and 200." = "Die Anzahl der Rezensionen muss zwischen 1 und 200 liegen.";
+"Das Suchmedium für {0} ist nicht eindeutig oder noch nicht aktiv. Prüfe die Suchergebnisse in App Store Connect." = "Das Suchmedium für {0} ist nicht eindeutig oder noch nicht aktiv. Prüfe die Suchergebnisse in App Store Connect.";
+"Das Suchmedium für {0} stimmt nicht mit der geplanten Zuordnung überein. Prüfe die Version vor der Einreichung." = "Das Suchmedium für {0} stimmt nicht mit der geplanten Zuordnung überein. Prüfe die Version vor der Einreichung.";
+"Suchmedien können nur im bearbeitbaren Versionsentwurf geändert werden." = "Suchmedien können nur im bearbeitbaren Versionsentwurf geändert werden.";
+"Das Medium ist für diese App und den Suchplatz nicht als genehmigt und kompatibel bestätigt." = "Das Medium ist für diese App und den Suchplatz nicht als genehmigt und kompatibel bestätigt.";
+"Die Suchplatzierung hat sich geändert. Lies die aktuelle Zuordnung erneut ein." = "Die Suchplatzierung hat sich geändert. Lies die aktuelle Zuordnung erneut ein.";
+"Der Wechsel des Suchmediums ist ungeklärt. Prüfe die Zuordnung mit „search-media list“, bevor du fortfährst." = "Der Wechsel des Suchmediums ist ungeklärt. Prüfe die Zuordnung mit „search-media list“, bevor du fortfährst.";
+"Apple hat das neue Suchmedium abgelehnt. Die bisherige Zuordnung wurde wiederhergestellt und geprüft." = "Apple hat das neue Suchmedium abgelehnt. Die bisherige Zuordnung wurde wiederhergestellt und geprüft.";
+"Suchbilder und Suchvideos im Entwurf ändern" = "Suchbilder und Suchvideos im Entwurf ändern";
+"Suchmedium für {0} im Entwurf ändern? Bei einem Typwechsel wird die alte Zuordnung zuerst gelöst. {1} · {2} · {3}" = "Suchmedium für {0} im Entwurf ändern? Bei einem Typwechsel wird die alte Zuordnung zuerst gelöst. {1} · {2} · {3}";

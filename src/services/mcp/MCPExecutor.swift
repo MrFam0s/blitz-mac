@@ -103,7 +103,7 @@ actor MCPExecutor {
     private var targetLease: UUID?
     private static let gateableCategories: [ApprovalRequest.ToolCategory] = [
         .ascFormMutation, .ascScreenshotMutation, .ascSubmitMutation,
-        .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascIAPSaleMutation, .ascCustomerReviewMutation, .ascReviewReply, .ascReviewContact,
+        .ascSearchMediaMutation, .ascComplianceMutation, .ascPreviewMutation, .ascAvailabilityMutation, .ascIAPSaleMutation, .ascCustomerReviewMutation, .ascReviewReply, .ascReviewContact,
         .buildPipeline, .projectMutation, .settingsMutation, .simulatorControl,
     ]
 
@@ -232,7 +232,13 @@ actor MCPExecutor {
             previousNavigation = try await preNavigateASCTool(name: name, arguments: arguments)
         }
         let description: String
-        if name == "store_iap_pause" || name == "store_iap_resume",
+        if name == "store_search_media_set", let locale = arguments["locale"] as? String,
+           let kind = arguments["mediaType"] as? String, let asset = arguments["assetId"] as? String {
+            let target = arguments["target"] as? [String: String]
+            let scope = target.map { [$0["bundleId"], $0["platform"], $0["versionId"]].compactMap { $0 }.joined(separator: " · ") }
+                ?? arguments["operationId"] as? String ?? ""
+            description = L10n.tr("Suchmedium für \(locale) im Entwurf ändern? Bei einem Typwechsel wird die alte Zuordnung zuerst gelöst. \(scope) · \(kind) · \(asset)")
+        } else if name == "store_iap_pause" || name == "store_iap_resume",
            let product = arguments["productId"] as? String, let purchase = arguments["iapId"] as? String {
             description = name == "store_iap_pause"
                 ? L10n.tr("Verkauf von „\(product)“ (\(purchase)) in allen Ländern und auf allen Plattformen dieser App pausieren?")

@@ -25,6 +25,14 @@ enum MCPStoreArguments {
                 throw MCPServerService.MCPError.invalidToolArgs
             }
         }
+        if name == "store_search_media_set" {
+            guard let assetId = args["assetId"] as? String, ReleaseWorkflowTarget.validID(assetId),
+                  let locale = args["locale"] as? String, SearchMediaSlot.validLocale(locale),
+                  let revision = args["revision"] as? String, revision.utf8.count == 64,
+                  revision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+                throw MCPServerService.MCPError.invalidToolArgs
+            }
+        }
         if name.hasPrefix("store_iap_") {
             try IAPSaleArguments.validate(args)
         }
@@ -159,9 +167,32 @@ extension MCPExecutor {
             try await verifyApp()
             return try await executeCustomerReviewTool(name: name, arguments: arguments, context: context, platform: registered.platform)
         }
+        let searchMedia = name.hasPrefix("store_search_media_")
         let preview = name.hasPrefix("store_preview")
         let writing = arguments["confirm"] != nil
         let run = {
+            if searchMedia {
+                guard let versionID else { throw ReleaseWorkflowError.invalidTarget }
+                let api = ReleaseWorkflowASCAdapter(credentials: credentials, validateContext: validate)
+                guard let recovery = api.searchRecovery else { throw ReleaseWorkflowError.storage }
+                let scope = SearchMediaScope(accountKey: accountKey, appId: appID, bundleId: bundleID,
+                                             platform: platform, versionId: versionID)
+                let media = SearchMediaService(api: api, scope: scope, expectedBuildId: operation?.target.buildID, recovery: recovery)
+                let encoded: Data
+                if name == "store_search_media_list" {
+                    encoded = try await JSONEncoder().encode(media.list())
+                } else {
+                    guard name == "store_search_media_set", writing, let locale = arguments["locale"] as? String,
+                          let revision = arguments["revision"] as? String, let assetId = arguments["assetId"] as? String,
+                          let kind = SearchMediaKind(rawValue: arguments["mediaType"] as? String ?? "") else {
+                        throw MCPServerService.MCPError.invalidToolArgs
+                    }
+                    let receipt = try await media.set(locale: locale, revision: revision,
+                                                      asset: .init(mediaType: kind, assetId: assetId))
+                    encoded = try JSONEncoder().encode(receipt)
+                }
+                return self.mcpJSON(try JSONSerialization.jsonObject(with: encoded))
+            }
             try await verifyApp()
             if let versionID {
                 let versions = try await service.fetchAppStoreVersions(appId: appID)
@@ -183,7 +214,7 @@ extension MCPExecutor {
         }
         // The purchase service takes the same app-wide locks for UI, CLI and MCP.
         if writing && !name.hasPrefix("store_iap_") {
-            return try await journal().withStoreEdit(account: accountKey, app: appID, platform: platform, appWide: !preview,
+            return try await journal().withStoreEdit(account: accountKey, app: appID, platform: platform, appWide: !preview && !searchMedia,
                                                    operationID: operation?.operationID, edit: run)
         }
         return try await run()
