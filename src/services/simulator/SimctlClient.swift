@@ -17,6 +17,8 @@ struct SimctlClient: Sendable {
         let isAvailable: Bool
         let deviceTypeIdentifier: String?
         let lastBootedAt: String?
+        var lastUsedAt: String?
+        var dataPathSize: Int64?
         var availabilityError: String?
         var runtimeIdentifier: String?
 
@@ -34,8 +36,14 @@ struct SimctlClient: Sendable {
 
     /// One coherent snapshot from the active developer directory, including old runtimes.
     func inventory() async throws -> SimulatorInventory {
-        let json = try await ProcessRunner.run("xcrun", arguments: ["simctl", "list", "-j"])
+        let json = try await ProcessRunner.run("/usr/bin/xcrun", arguments: ["simctl", "list", "-j"])
         return try SimulatorInventory(json: Data(json.utf8))
+    }
+
+    /// Only the settings confirmation flow can request this. Never stop or delete a device.
+    func eraseContents(of device: UUID) async throws {
+        try Task.checkCancellation()
+        try await ProcessRunner.run("/usr/bin/xcrun", arguments: ["simctl", "erase", device.uuidString])
     }
 
     func create(_ plan: SimulatorCreation) async throws -> String {

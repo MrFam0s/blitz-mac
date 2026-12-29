@@ -153,6 +153,9 @@ struct ContentView: View {
         }
         .task {
             await appState.projectManager.loadProjects()
+            if appState.projectManager.projects.contains(where: { $0.platform == .iOS }) {
+                Task(priority: .utility) { await appState.simulatorMaintenance.check(atLaunch: true) }
+            }
             await appState.autoUpdate.checkForUpdate()
 
             // Load any stored ASC credentials up front so the Dashboard can render

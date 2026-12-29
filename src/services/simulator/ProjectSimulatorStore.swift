@@ -122,6 +122,40 @@ struct ProjectSimulatorStore: SimulatorPreferences {
         return Project(id: id, metadata: metadata, path: root.path)
     }
 
+    /// One pass over the registry, including foreign and legacy claims. A name alone
+    /// never establishes ownership. An unreadable registration invalidates the scan.
+    func maintenanceOwners() throws -> [UUID: SimulatorMaintenanceOwner] {
+        let fm = FileManager.default
+        let repository = ProjectRepository(baseDirectory: baseDirectory)
+        var claims: [UUID: Int] = [:]
+        var names: [String: Int] = [:]
+        var owners: [UUID: SimulatorMaintenanceOwner] = [:]
+        let entries = try fm.contentsOfDirectory(atPath: baseDirectory.path)
+        for id in entries where !id.hasPrefix(".") {
+            let file = baseDirectory.appendingPathComponent(id).appendingPathComponent(".blitz/project.json")
+            do { _ = try fm.attributesOfItem(atPath: file.path) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile { continue }
+            let root = try directory(id, alreadyListed: true)
+            guard let metadata = try repository.readMetadataFromDirectory(root) else { throw SimulatorProblem.changed }
+
+            func claim(_ key: String, _ saved: ProjectSimulatorProfile?, primary: Bool) {
+                let selected = primary ? metadata.simulatorUDID : saved?.udid
+                let ids = Set([selected, saved?.udid].compactMap { $0.flatMap(UUID.init(uuidString:)) })
+                for device in ids { claims[device, default: 0] += 1 }
+                guard let saved else { return }
+                names[saved.name.lowercased(), default: 0] += 1
+                guard metadata.resolvedPlatform == .iOS, saved.projectID == id, saved.platform == .iOS,
+                      ProjectReleaseTarget.validID(key), primary == (key == ProjectSimulatorProfile.primary),
+                      let selected, let device = UUID(uuidString: selected), UUID(uuidString: saved.udid) == device
+                else { return }
+                owners[device] = SimulatorMaintenanceOwner(id: device, root: root, profileID: key, profile: saved)
+            }
+            claim(ProjectSimulatorProfile.primary, metadata.simulatorSelection, primary: true)
+            for (key, profile) in metadata.simulatorProfiles ?? [:] { claim(key, profile, primary: false) }
+        }
+        return owners.filter { claims[$0.key] == 1 && names[$0.value.profile.name.lowercased()] == 1 }
+    }
+
     func read(_ project: Project, profileID: String) throws -> SimulatorRecord {
         guard ProjectReleaseTarget.validID(profileID) else { throw SimulatorProblem.registration }
         let current = try registered(project.id)

@@ -132,6 +132,8 @@ final class AppState {
     // Child observable managers
     var projectManager = ProjectManager()
     var simulatorManager = SimulatorManager()
+    let simulatorMaintenance = SimulatorMaintenanceManager()
+    var openSimulatorMaintenance = false
     var simulatorStream = SimulatorStreamManager()
     var gestureVisualization = GestureVisualizationSocketService()
     var settingsStore = SettingsService.shared
